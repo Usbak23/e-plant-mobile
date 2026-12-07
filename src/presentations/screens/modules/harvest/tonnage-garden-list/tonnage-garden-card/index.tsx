@@ -76,6 +76,16 @@ const TonnageGardenCard: React.FC<Props> = ({
                 Tanggal
               </Text>
               <Text color={theme.colors.textThinBlack}>{moment(item?.date).format('DD MMMM YYYY')}</Text>
+              {item?.status === 'draft' && (
+                // Not weighed yet; a draft from an earlier day is a truck staying overnight
+                <View style={styles.draftBadge}>
+                  <Text size={11} color="#E65100">
+                    {moment(item?.date).isBefore(moment(), 'day')
+                      ? `Draft sejak ${moment(item?.date).format('DD/MM')}`
+                      : 'Draft'}
+                  </Text>
+                </View>
+              )}
 
               <View style={{flex: 1, marginTop: 16}}>
                 <Text size={12} color={theme.colors.grey}>
@@ -102,6 +112,15 @@ const TonnageGardenCard: React.FC<Props> = ({
 export default TonnageGardenCard
 
 const styles = StyleSheet.create({
+  draftBadge: {
+    alignSelf: 'flex-start',
+    marginTop: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#E65100',
+  },
   card: {
     padding: 16,
     borderRadius: 10,

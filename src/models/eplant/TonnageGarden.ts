@@ -75,6 +75,7 @@ export interface ITonnageGardenRow {
   grossWeight: number
   tareWeight: number
   netto: number
+  status?: 'draft' | 'submitted'
 }
 
 export interface ITonnageGardenBlok {
