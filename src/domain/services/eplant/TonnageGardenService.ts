@@ -83,8 +83,4 @@ export default class TonnageGardenService extends BaseService {
   }): Promise<AxiosResponse<IRESTApiResponse<ITonnageGardenDraftOption[]>>> {
     return GET(`${this.d.eplantDomain}/api/eplant-server/web/v0/garden-tonnage/draft-options?${qs.stringify(param)}`)
   }
-
-  getBpbksAggregate(gardenTonnageId: string): Promise<AxiosResponse<IRESTApiResponse<{ blockId: string; blockCode: string; totalJanjang: number }[]>>> {
-    return GET(`${this.d.eplantDomain}/api/eplant-server/web/v0/garden-tonnage/${gardenTonnageId}/bpbks-aggregate`)
-  }
 }
