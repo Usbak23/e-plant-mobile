@@ -166,25 +166,25 @@ const tonnageGardenReducer = createReducer<IRSTonnageGarden, ActionsType>(DEFAUL
     const existing = state.draftOptions?.data || []
     const incoming = payload.data || []
 
-    // Ambil tanggal-tanggal yang di-fetch dari incoming response
-    // Untuk tanggal yang sama, buang cache lama karena mungkin ada yang sudah submitted
-    const incomingDates = [...new Set(incoming.map((i: any) => {
-      const d = new Date(i.date)
+    const toDateKey = (value: any) => {
+      const d = new Date(value)
       return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-    }))]
-
-    // Jika incoming kosong tapi ada payload.requestDate, buang cache untuk tanggal tersebut
-    // (artinya semua draft untuk tanggal itu sudah submitted/tidak ada)
-    const requestDate = (payload as any).requestDate
-    if (requestDate) {
-      incomingDates.push(requestDate)
     }
+    const requestDate = (payload as any).requestDate
+    const requestOrganizationId = (payload as any).requestOrganizationId
 
-    // Simpan entry dari tanggal lain (offline cache), buang entry tanggal yang baru di-fetch
+    // The server returns every draft up to requestDate (drafts from earlier days are carried over
+    // until completed), so it is authoritative for all cached drafts of that organization dated
+    // on or before requestDate: drop them (they may have been submitted) and keep the rest offline.
+    // Offline success (served from this cache) has no requestDate: only de-duplicate by id.
+    const incomingIds = new Set(incoming.map((i: any) => i.id))
     const filtered = existing.filter((e: any) => {
-      const d = new Date(e.date)
-      const eDate = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-      return !incomingDates.includes(eDate)
+      if (incomingIds.has(e.id)) return false
+      if (requestDate) {
+        const sameOrg = !requestOrganizationId || !e.organization?.id || e.organization.id === requestOrganizationId
+        if (sameOrg && toDateKey(e.date) <= requestDate) return false
+      }
+      return true
     })
 
     const merged = [...filtered, ...incoming]

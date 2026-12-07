@@ -150,14 +150,15 @@ const getDraftOptionsStream: StreamType = (action$, state$, api) => {
         const { organizationId, date } = (action.payload.data || {}) as any
         const filtered = (cached || []).filter((d: any) => {
           const matchOrg = !organizationId || d.organization?.id === organizationId
-          const matchDate = !date || moment(d.date).format('YYYY-MM-DD') === date
+          // Drafts from earlier days are carried over (truck staying overnight)
+          const matchDate = !date || moment(d.date).format('YYYY-MM-DD') <= date
           return matchOrg && matchDate
         })
         return of(actions.getDraftOptions.success({loading: false, data: filtered}))
       }
-      const { date: requestDate } = (action.payload.data || {}) as any
+      const { date: requestDate, organizationId: requestOrganizationId } = (action.payload.data || {}) as any
       return from(api.tonnageGarderService.getDraftOptions(action.payload.data as any)).pipe(
-        map(({data}: any) => actions.getDraftOptions.success({loading: false, data: data?.response || [], requestDate} as any)),
+        map(({data}: any) => actions.getDraftOptions.success({loading: false, data: data?.response || [], requestDate, requestOrganizationId} as any)),
         catchError(() => of(actions.getDraftOptions.failure({loading: false, error: null}))),
       )
     }),
