@@ -1,11 +1,11 @@
-E-Plantation Staging v8.1.1
+E-Plantation Staging v8.2.0
 
-Build: #33
+Build: #34
 Environment: Staging
 
 Recent changes:
-- [skip ci] bump version 8.1.0
-- Merge branch 'feat/offline-first' into 'staging'
-- ci(codemagic): rename output APK and AAB files with environment and version
-- build(android): include environment, versionName, and versionCode in output APK/AAB filenames
-- ci(codemagic): use auto commit-based version bump for staging and production
+- Merge branch 'feat/garden-tonnage-carryover-draft' into 'staging'
+- feat(tonnage-garden-list): show a draft badge on garden tonnage cards
+- feat(spb-local): pick carried-over draft trucks and restan TPH across a month boundary
+- fix(tonnage-garden): load draft blocks from SPB Local and use the weighing date for carried-over drafts
+- [skip ci] bump version 8.1.1
