@@ -9,7 +9,11 @@ export default class MonitoringTphService extends BaseService {
     return this.config
   }
 
-  list(params: {divisionId: string; month: string; year: string; page?: number; limit?: number}): Promise<AxiosResponse<IRESTApiResponse>> {
+  /**
+   * dateFrom/dateTo (YYYY-MM-DD) takes precedence over month/year on the server; send month/year too
+   * so older servers without date range support keep working.
+   */
+  list(params: {divisionId: string; month: string; year: string; dateFrom?: string; dateTo?: string; page?: number; limit?: number}): Promise<AxiosResponse<IRESTApiResponse>> {
     return GET(`${this.d.eplantDomain}/api/eplant-server/web/v0/monitoring-tph/?${qs.stringify(params)}`)
   }
 
