@@ -64,16 +64,22 @@ const SPBLocalForm = () => {
 
   const {control} = useForm({defaultValues: {gardenTonnageId: editItem?.gardenTonnage?.id || ''}})
 
-  // Filter draft options by date
+  // Draft options up to the SPB date: a draft from an earlier day is a truck staying overnight
+  // that is still being loaded (carried over until the garden tonnage is completed)
   const draftOptions = draftOptionsCache.filter((d: any) => {
     const draftDate = moment(d.date).format('YYYY-MM-DD')
-    return draftDate === date
+    const matchOrg = !organizationId || !d.organization?.id || d.organization.id === organizationId
+    return matchOrg && draftDate <= date
   })
 
-  const kendaraanOptions = draftOptions.map((d: any) => ({
-    value: d.id,
-    label: d.item ? `${d.item.name} - ${d.item.serialNumber} (${d.driver || 'Tanpa Supir'})` : d.id,
-  }))
+  const kendaraanOptions = draftOptions.map((d: any) => {
+    const draftDate = moment(d.date).format('YYYY-MM-DD')
+    const baseLabel = d.item ? `${d.item.name} - ${d.item.serialNumber} (${d.driver || 'Tanpa Supir'})` : d.id
+    return {
+      value: d.id,
+      label: draftDate < date ? `${baseLabel} • draft sejak ${moment(d.date).format('DD/MM')}` : baseLabel,
+    }
+  })
 
   const monitoringTphCache = useSelector((state: RootStateType) => state.monitoringTph?.list?.data)
 
@@ -90,6 +96,9 @@ const SPBLocalForm = () => {
       divisionId,
       month: monthYear.format('M'),
       year: monthYear.format('YYYY'),
+      // Range from one month back so restan across a month boundary (e.g. 31st -> 1st) can be picked
+      dateFrom: moment(date).subtract(1, 'month').format('YYYY-MM-DD'),
+      dateTo: date,
       limit: 9999,
     }).then((res: any) => {
       const responseData = res?.data?.response

@@ -28,6 +28,7 @@ import { showErrorToast, showSuccessToast } from '@app/presentations/_shared-com
 import { useNavigation, useRoute } from '@react-navigation/native'
 import { dateFormatter } from '@app/presentations/utils/dateFormatter'
 import System from '@app/domain/services/System'
+import moment from 'moment'
 
 interface IBlockForm {
   blockId: string
@@ -48,6 +49,10 @@ const TonnageGardenForm = () => {
   const item = route?.params?.item
   const isEdit = Boolean(item)
   const isDraft = isEdit && item?.status === 'draft'
+  // Draft from an earlier day (truck stayed overnight): the tonnage gets the weighing date (today)
+  const today = moment().format('YYYY-MM-DD')
+  const draftOriginalDate = isDraft ? dateFormatter(item?.date) : ''
+  const isCarriedOverDraft = Boolean(draftOriginalDate && draftOriginalDate < today)
 
   const constructDefaultBlocks = (currentBlocks?: ITonnageGardenBlok[]) => {
     if (currentBlocks && Array.isArray(currentBlocks)) {
@@ -80,7 +85,7 @@ const TonnageGardenForm = () => {
     mode: 'onChange',
     defaultValues: {
       poNumber: isEdit ? item?.poNumber : '',
-      date: isEdit ? dateFormatter(item?.date) : '',
+      date: isCarriedOverDraft ? today : isEdit ? dateFormatter(item?.date) : '',
       organizationId: isEdit ? item?.organization?.id : '',
       driver: isEdit ? item?.driver : '',
       itemId: isEdit ? item?.item?.id : '',
@@ -164,7 +169,7 @@ const TonnageGardenForm = () => {
     if (isEdit && tonnageGardenDetail?.data?.id === item.id) {
       reset({
         poNumber: tonnageGardenDetail?.data?.poNumber,
-        date: tonnageGardenDetail?.data?.date,
+        date: isCarriedOverDraft ? today : tonnageGardenDetail?.data?.date,
         organizationId: tonnageGardenDetail?.data?.organization?.id,
         driver: tonnageGardenDetail?.data?.driver,
         itemId: tonnageGardenDetail?.data?.item?.id,
@@ -175,10 +180,20 @@ const TonnageGardenForm = () => {
       })
 
       if (isDraft) {
-        System.instance.tonnageGarderService.getBpbksAggregate(item.id).then((res: any) => {
-          const blocks = (res?.data?.response || []).map((b: any) => ({
-            blockId: b.blockId,
-            totalJanjang: b.totalJanjang?.toString() || '0',
+        // Sum janjang per block from every SPB Local loaded onto this truck (possibly across several days)
+        System.instance.spbLocalService.list({ gardenTonnageId: item.id, limit: 9999 }).then((res: any) => {
+          const spbLocals = res?.data?.response?.docs || []
+          const blockMap: Record<string, number> = {}
+          for (const spb of spbLocals) {
+            for (const spbItem of spb.items || []) {
+              const blockId = spbItem.block?.id || spbItem.blockId
+              if (!blockId) continue
+              blockMap[blockId] = (blockMap[blockId] || 0) + (Number(spbItem.janjang) || 0)
+            }
+          }
+          const blocks = Object.entries(blockMap).map(([blockId, totalJanjang]) => ({
+            blockId,
+            totalJanjang: totalJanjang.toString(),
           }))
           if (blocks.length > 0) {
             setValue('gardenTonnageBlocks', blocks)
@@ -188,7 +203,7 @@ const TonnageGardenForm = () => {
     }
   }, [tonnageGardenDetail?.data])
 
-  // Load blok dari BPBKS aggregate saat edit draft - handled inside tonnageGardenDetail useEffect
+  // Blocks for a draft are loaded from its SPB Local inside the tonnageGardenDetail useEffect above
 
   const buildForm = (form: ITonnageGardenFormData) => {
     const gross = parseFloat(form.grossWeight as any) || 0
@@ -269,6 +284,11 @@ const TonnageGardenForm = () => {
                 })
               }}
             />
+            {isCarriedOverDraft && (
+              <Text size={11} color={theme.colors.textThinBlack}>
+                {`Draft dibuat ${moment(draftOriginalDate).format('DD MMM YYYY')}; tanggal diisi tanggal penimbangan.`}
+              </Text>
+            )}
           </View>
         </View>
 
