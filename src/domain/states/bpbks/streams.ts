@@ -203,13 +203,14 @@ const deleteBPBKS: StreamType = (action$, state$, api) => {
         return of(
           actions.deleteBPBKSEmployeeTemp(action.payload.data),
           actions.deleteBPBKS.success({loading: false, data: action.payload.data}),
-          actions.clearDeleteBPBKSStatus(),
         )
       }
       return from(api.bpbksService.deleteBPBKS(action.payload.data?.id as string)).pipe(
         //@ts-ignore
-        concatMap(data => [actions.deleteBPBKS.success({loading: false, data}), actions.clearDeleteBPBKSStatus()]),
-        catchError(error => of(actions.deleteBPBKS.failure({loading: false, error}), actions.clearDeleteBPBKSStatus())),
+        // The list screen clears the status after handling it. Clearing here, right after success/failure,
+        // gets batched into one render, so the screen never sees the result and does not refresh.
+        concatMap(data => [actions.deleteBPBKS.success({loading: false, data})]),
+        catchError(error => of(actions.deleteBPBKS.failure({loading: false, error}))),
       )
     }),
   )
