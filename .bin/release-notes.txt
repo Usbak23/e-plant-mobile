@@ -1,11 +1,11 @@
-E-Plantation Production v8.2.2
+E-Plantation Staging v8.2.3
 
-Build: #16
-Environment: Production
+Build: #36
+Environment: Staging
 
 Recent changes:
-- Merge branch 'staging' into 'production'
-- Merge branch 'production' into 'staging'
-- [skip ci] bump version 8.2.1
-- Merge branch 'fix/bpbks-photo-upload' into 'staging'
-- fix(bpbks): retry photo uploads and tell the user when they fail
+- Merge branch 'fix/multipart-content-type' into 'staging'
+- fix(bpbks): show server error message and photo upload failure reason
+- fix(bpbks): attach uploaded photos to the matching TPH and harvester
+- fix(api): send multipart Content-Type for FormData uploads on Android
+- Merge branch 'feat/offline-first' into 'staging'
