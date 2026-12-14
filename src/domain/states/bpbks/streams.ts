@@ -80,7 +80,7 @@ const createBPBKS: StreamType = (action$, state$, api) => {
 
           // Upload photos for each TPH after successful create
           const uploadPromises = tphForms.map(async (tph: any, i: number) => {
-            const createdTph = createdTphs[i]
+            const createdTph = api.bpbksService.findCreatedTph(createdTphs, tph.tphId, action.payload.data?.harvesterId, i)
             if (!createdTph?.id) return
             
             const photoFields = ['photoFruitFront', 'photoFruitBack', 'photoFruitSide', 'photoKrani'] as const

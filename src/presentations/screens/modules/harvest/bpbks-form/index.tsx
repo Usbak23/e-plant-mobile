@@ -385,7 +385,7 @@ const BPBKSForm = () => {
       let failedPhotoUploads = 0
       for (let i = 0; i < tphForm.length; i++) {
         const tph = tphForm[i] as any
-        const createdTph = createdTphs[i]
+        const createdTph = System.instance.bpbksService.findCreatedTph(createdTphs, tph.tphId, selectedUser, i)
         if (createdTph?.id && (tph.photoFruitFront || tph.photoFruitBack || tph.photoFruitSide || tph.photoKrani)) {
           try {
             await System.instance.bpbksService.uploadPhotosWithRetry(createdTph.id, {
