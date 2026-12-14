@@ -383,6 +383,7 @@ const BPBKSForm = () => {
       
       // Upload photos untuk setiap TPH
       let failedPhotoUploads = 0
+      let lastPhotoError = ''
       for (let i = 0; i < tphForm.length; i++) {
         const tph = tphForm[i] as any
         const createdTph = System.instance.bpbksService.findCreatedTph(createdTphs, tph.tphId, selectedUser, i)
@@ -396,6 +397,7 @@ const BPBKSForm = () => {
             })
           } catch (photoError: any) {
             failedPhotoUploads++
+            lastPhotoError = photoError?.message || ''
             console.error('Failed to upload photo:', photoError?.response?.status, photoError?.message)
           }
         }
@@ -416,13 +418,13 @@ const BPBKSForm = () => {
       if (failedPhotoUploads > 0) {
         Alert.alert(
           'Foto belum terupload',
-          `BPBKS tersimpan, tapi foto untuk ${failedPhotoUploads} TPH gagal diupload. Periksa koneksi internet dan laporkan ke admin bila berulang.`,
+          `BPBKS tersimpan, tapi foto untuk ${failedPhotoUploads} TPH gagal diupload. Periksa koneksi internet dan laporkan ke admin bila berulang.${lastPhotoError ? `\n\nDetail: ${lastPhotoError}` : ''}`,
         )
       }
       navigation.goBack()
     } catch (e: any) {
       console.error('❌ Failed to submit BPBKS:', e)
-      showErrorToast(e?.response?.data?.message?.id || 'Gagal menyimpan')
+      showErrorToast(e?.message || 'Gagal menyimpan')
     }
   }
 
