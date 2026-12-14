@@ -93,8 +93,8 @@ android {
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         multiDexEnabled true
-        versionCode 33
-        versionName "8.2.0"
+        versionCode 34
+        versionName "8.2.1"
         def appEnv = System.getenv("ENV") ?: ""
         def envPrefix = appEnv ? "-${appEnv}" : ""
         base.archivesName = "eplant${envPrefix}-v${versionName}(${versionCode})"
