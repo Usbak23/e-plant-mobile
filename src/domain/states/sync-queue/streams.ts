@@ -43,12 +43,12 @@ const autoSyncOnConnectionRestore: StreamType = (action$, state$, api) => {
                       // Match by tphId to ensure correct photo-to-record mapping
                       const createdTph = createdTphs.find((ct: any) => ct.tph?.id === tph.tphId || ct.tphId === tph.tphId) || createdTphs[i]
                       if (createdTph?.id && (tph.photoFruitFront || tph.photoFruitBack || tph.photoFruitSide || tph.photoKrani)) {
-                        return api.bpbksService.uploadPhotos(createdTph.id, {
+                        return api.bpbksService.uploadPhotosWithRetry(createdTph.id, {
                           photoFruitFront: tph.photoFruitFront,
                           photoFruitBack: tph.photoFruitBack,
                           photoFruitSide: tph.photoFruitSide,
                           photoKrani: tph.photoKrani,
-                        }).catch((e: any) => console.warn('Photo upload failed:', e?.message))
+                        }).catch((e: any) => console.warn('Photo upload failed:', e?.response?.status, e?.message))
                       }
                       return Promise.resolve()
                     })

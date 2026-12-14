@@ -1,11 +1,11 @@
-E-Plantation Production v8.2.1
+E-Plantation Staging v8.2.1
 
-Build: #15
-Environment: Production
+Build: #35
+Environment: Staging
 
 Recent changes:
-- Merge branch 'staging' into 'production'
+- Merge branch 'fix/bpbks-photo-upload' into 'staging'
+- fix(bpbks): retry photo uploads and tell the user when they fail
+- fix(camera): capture BPBKS photos at ~1080p instead of full resolution
 - Merge branch 'production' into 'staging'
 - [skip ci] bump version 8.2.0
-- Merge branch 'feat/garden-tonnage-carryover-draft' into 'staging'
-- feat(tonnage-garden-list): show a draft badge on garden tonnage cards
