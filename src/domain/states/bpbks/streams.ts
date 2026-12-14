@@ -116,10 +116,10 @@ const createBPBKS: StreamType = (action$, state$, api) => {
             // Upload jika ada foto yang valid
             if (Object.keys(photos).length > 0) {
               try {
-                await api.bpbksService.uploadPhotos(createdTph.id, photos)
+                await api.bpbksService.uploadPhotosWithRetry(createdTph.id, photos)
                 console.log(`✅ Photos uploaded for TPH ${createdTph.id}`)
               } catch (e: any) {
-                console.error(`❌ Photo upload failed for TPH ${createdTph.id}:`, e?.message)
+                console.error(`❌ Photo upload failed for TPH ${createdTph.id}:`, e?.response?.status, e?.message)
               }
             }
           })
