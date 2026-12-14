@@ -3,7 +3,7 @@ import { Button, Header, SelectInput, Text, TextInput } from '@app/presentations
 import SyncIndicatorBadge from '@app/presentations/_shared-components/SyncIndicatorBadge'
 import SyncStatusModal from '@app/presentations/_shared-components/SyncStatusModal'
 import React, { useEffect, useState, useRef } from 'react'
-import { Image, SafeAreaView, ScrollView, TouchableOpacity, View } from 'react-native'
+import { Alert, Image, SafeAreaView, ScrollView, TouchableOpacity, View } from 'react-native'
 import AntDesign from 'react-native-vector-icons/AntDesign'
 import Icon from 'react-native-vector-icons/MaterialIcons'
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view'
@@ -382,19 +382,21 @@ const BPBKSForm = () => {
       const createdTphs = res?.data?.response?.tphs || []
       
       // Upload photos untuk setiap TPH
+      let failedPhotoUploads = 0
       for (let i = 0; i < tphForm.length; i++) {
         const tph = tphForm[i] as any
         const createdTph = createdTphs[i]
         if (createdTph?.id && (tph.photoFruitFront || tph.photoFruitBack || tph.photoFruitSide || tph.photoKrani)) {
           try {
-            await System.instance.bpbksService.uploadPhotos(createdTph.id, {
+            await System.instance.bpbksService.uploadPhotosWithRetry(createdTph.id, {
               photoFruitFront: tph.photoFruitFront,
               photoFruitBack: tph.photoFruitBack,
               photoFruitSide: tph.photoFruitSide,
               photoKrani: tph.photoKrani,
             })
-          } catch (photoError) {
-            console.error('Failed to upload photo:', photoError)
+          } catch (photoError: any) {
+            failedPhotoUploads++
+            console.error('Failed to upload photo:', photoError?.response?.status, photoError?.message)
           }
         }
       }
@@ -411,6 +413,12 @@ const BPBKSForm = () => {
       }))
       
       showSuccessToast('✅ Berhasil disimpan')
+      if (failedPhotoUploads > 0) {
+        Alert.alert(
+          'Foto belum terupload',
+          `BPBKS tersimpan, tapi foto untuk ${failedPhotoUploads} TPH gagal diupload. Periksa koneksi internet dan laporkan ke admin bila berulang.`,
+        )
+      }
       navigation.goBack()
     } catch (e: any) {
       console.error('❌ Failed to submit BPBKS:', e)
