@@ -1,6 +1,6 @@
 import React, { useRef, useState, useEffect } from 'react'
 import { StyleSheet, View, TouchableOpacity, ActivityIndicator } from 'react-native'
-import { Camera, useCameraDevice } from 'react-native-vision-camera'
+import { Camera, useCameraDevice, useCameraFormat } from 'react-native-vision-camera'
 import { useNavigation, useRoute } from '@react-navigation/native'
 import Icon from 'react-native-vector-icons/MaterialIcons'
 import { theme } from '@app/presentations/utils/styles'
@@ -10,6 +10,9 @@ const CameraPhotoScreen = () => {
   const route: any = useRoute()
   const [cameraPosition, setCameraPosition] = useState<'back' | 'front'>('back')
   const device = useCameraDevice(cameraPosition)
+  // Full-res photos (12-50MP, 3-8MB) are too big to upload over field networks and the server
+  // downsizes to 1200px anyway, so capture at ~1080p.
+  const format = useCameraFormat(device, [{ photoResolution: { width: 1920, height: 1080 } }])
   const camera = useRef<Camera>(null)
   const [hasPermission, setHasPermission] = useState(false)
 
@@ -22,7 +25,7 @@ const CameraPhotoScreen = () => {
 
   const takePhoto = async () => {
     try {
-      const photo = await camera.current?.takePhoto({ quality: 70 })
+      const photo = await camera.current?.takePhoto({ enableShutterSound: false })
       if (photo && route.params?.onPhotoCaptured) {
         route.params.onPhotoCaptured({ uri: `file://${photo.path}`, type: 'image/jpeg', fileName: 'photo.jpg' })
         navigation.goBack()
@@ -40,7 +43,7 @@ const CameraPhotoScreen = () => {
 
   return (
     <View style={styles.container}>
-      <Camera ref={camera} style={StyleSheet.absoluteFill} device={device} isActive photo />
+      <Camera ref={camera} style={StyleSheet.absoluteFill} device={device} format={format} isActive photo />
       <View style={styles.overlay}>
         <TouchableOpacity style={styles.closeButton} onPress={() => navigation.goBack()}>
           <Icon name="close" size={30} color="white" />
