@@ -90,4 +90,26 @@ export default class BKMService extends BaseService {
     }
     return POST(`${this.d.eplantDomain}/api/eplant-server/web/v0/bpbks/upload-photos`, formData, { 'Content-Type': 'multipart/form-data' })
   }
+
+  /** uploadPhotos with retries (field networks are flaky). Throws the last error if every attempt fails. */
+  async uploadPhotosWithRetry(
+    bpbksTphId: string,
+    photos: Parameters<BKMService['uploadPhotos']>[1],
+    retries = 1,
+  ): Promise<AxiosResponse<IRESTApiResponse>> {
+    let lastError: any
+    for (let attempt = 0; attempt <= retries; attempt++) {
+      try {
+        return await this.uploadPhotos(bpbksTphId, photos)
+      } catch (e: any) {
+        lastError = e
+        console.warn(
+          `Photo upload attempt ${attempt + 1} failed for TPH ${bpbksTphId}:`,
+          e?.response?.status,
+          e?.response?.data?.message || e?.message,
+        )
+      }
+    }
+    throw lastError
+  }
 }
