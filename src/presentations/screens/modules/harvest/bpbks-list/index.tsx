@@ -1,5 +1,5 @@
 import React, {useCallback, useEffect, useState} from 'react'
-import {FlatList, RefreshControl, SafeAreaView, TouchableOpacity, View} from 'react-native'
+import {ActivityIndicator, FlatList, RefreshControl, SafeAreaView, TouchableOpacity, View} from 'react-native'
 import styles from '@app/presentations/screens/modules/attendance/attendance-list/styles'
 import {
   Header,
@@ -114,6 +114,22 @@ const BPBKSList = () => {
   }
 
   const filteredData = withSort(withFilter(allDocs, query.search))
+
+  const drafts: any[] = bpbksListTemp || []
+  const isUploadingDrafts = Boolean(formBPBKSStatus?.loading) && drafts.length > 0
+  const failedDrafts = drafts.filter(draft => draft?.syncStatus === 'failed')
+  // Draft count when the current upload run started; drafts are removed as they are sent, so this lets the
+  // banner show "2 dari 5" instead of only how many are left.
+  const [uploadRunTotal, setUploadRunTotal] = useState(0)
+  useEffect(() => {
+    if (isUploadingDrafts) {
+      setUploadRunTotal(total => Math.max(total, drafts.length))
+      return
+    }
+    // The loading flag drops briefly between two drafts; wait before ending the run so the count does not restart.
+    const timer = setTimeout(() => setUploadRunTotal(0), 1500)
+    return () => clearTimeout(timer)
+  }, [isUploadingDrafts, drafts.length])
 
   const getData = useCallback(() => {
     // Clear state lama sebelum fetch data baru
@@ -316,28 +332,74 @@ const BPBKSList = () => {
     </View>
   )
 
-  const OfflineView = () => (
-    <TouchableOpacity
-      disabled={Boolean(formBPBKSStatus?.loading)}
-      onPress={() => {
-        if (!isConnected) {
-          return showErrorToast('Anda dalam mode offline')
-        }
-        dispatch(actions.syncBPBKS())
-      }}
-      style={styles.syncView}>
-      <Text style={{flex: 1}} type="semibold" size={12} color={theme.colors.tealDark}>
-        {formBPBKSStatus?.loading ? 'Sedang mengunggah data...' : 'Beberapa data tersimpan sebagai draft'}
-      </Text>
-      <View>
-        {!formBPBKSStatus?.loading && (
-          <Text color={theme.colors.tealDark} type="semibold" size={12}>
-            Unggah
-          </Text>
+  const OfflineView = () => {
+    const total = Math.max(uploadRunTotal, drafts.length)
+    const done = total - drafts.length
+    const hasFailed = !isUploadingDrafts && failedDrafts.length > 0
+    const color = hasFailed ? theme.colors.redDark : theme.colors.tealDark
+
+    let title = `${drafts.length} draft belum diunggah`
+    let subtitle = 'Ketuk Unggah untuk mengirim ke server'
+    let actionLabel = 'Unggah'
+    if (isUploadingDrafts) {
+      title = `Mengunggah draft ${Math.min(done + 1, total)} dari ${total}...`
+      subtitle = 'Termasuk foto TPH. Jangan tutup aplikasi sampai selesai'
+    } else if (!isConnected) {
+      title = `${drafts.length} draft menunggu koneksi`
+      subtitle = 'Akan diunggah otomatis saat kembali online'
+    } else if (hasFailed) {
+      title = `${failedDrafts.length} dari ${drafts.length} draft gagal diunggah`
+      subtitle = failedDrafts[0]?.syncError || 'Periksa koneksi lalu coba lagi'
+      actionLabel = 'Coba lagi'
+    }
+
+    return (
+      <TouchableOpacity
+        disabled={isUploadingDrafts}
+        onPress={() => {
+          if (!isConnected) {
+            return showErrorToast('Anda dalam mode offline')
+          }
+          dispatch(actions.syncBPBKS())
+        }}
+        style={[
+          styles.syncView,
+          {flexDirection: 'column'},
+          hasFailed && {backgroundColor: theme.colors.redSemiTransparent},
+        ]}>
+        <View style={{flexDirection: 'row', alignItems: 'center'}}>
+          {isUploadingDrafts ? (
+            <ActivityIndicator size="small" color={color} style={{marginRight: 8}} />
+          ) : (
+            <AntDesign
+              name={hasFailed ? 'exclamationcircleo' : isConnected ? 'cloudupload' : 'disconnect'}
+              size={16}
+              color={color}
+              style={{marginRight: 8}}
+            />
+          )}
+          <View style={{flex: 1}}>
+            <Text type="semibold" size={12} color={color}>
+              {title}
+            </Text>
+            <Text size={11} color={color} maxLines={2}>
+              {subtitle}
+            </Text>
+          </View>
+          {!isUploadingDrafts && isConnected && (
+            <Text color={color} type="semibold" size={12} style={{marginLeft: 8}}>
+              {actionLabel}
+            </Text>
+          )}
+        </View>
+        {isUploadingDrafts && total > 0 && (
+          <View style={{height: 4, borderRadius: 2, marginTop: 8, backgroundColor: theme.colors.white, overflow: 'hidden'}}>
+            <View style={{height: 4, width: `${(done / total) * 100}%`, backgroundColor: color}} />
+          </View>
         )}
-      </View>
-    </TouchableOpacity>
-  )
+      </TouchableOpacity>
+    )
+  }
 
   const renderItem = ({item}: any) => {
     return (
