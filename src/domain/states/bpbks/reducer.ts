@@ -93,10 +93,15 @@ const bkmReducer = createReducer<IRSBPBKS, ActionsType>(DEFAULT_STATE as IRSBPBK
     const payload = action.payload
     const found = state.bpbksListTemp?.find((e: bkmTemp) => e.tempId === payload.tempId)
     if (found) {
-      const tphs = found?.tphs?.filter((e: any) => e.employeeTempId !== payload?.employeeTempId)
-      if (found?.tphs?.length === 1) {
+      // Without employeeTempId the whole draft was deleted (the list card sends the draft itself). Drafts from the
+      // form have no employeeTempId on their TPHs, so filtering by it used to drop every TPH and leave an empty
+      // draft that could not be deleted. A draft left with no TPH is removed too.
+      const tphs = payload?.employeeTempId
+        ? found?.tphs?.filter((e: any) => e.employeeTempId !== payload.employeeTempId)
+        : []
+      if (!tphs?.length) {
         state.bpbksListTemp = state.bpbksListTemp?.filter((e: bkmTemp) => e.tempId !== payload.tempId)
-      } else if (found?.tphs?.length > 1) {
+      } else {
         state.bpbksListTemp = state.bpbksListTemp?.map((e: bkmTemp) => (e.tempId === payload.tempId ? {...e, tphs} : e))
       }
     }
