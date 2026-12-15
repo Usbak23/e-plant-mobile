@@ -271,7 +271,33 @@ const BPBKSForm = () => {
     return data
   }
 
+  // Online create calls the API directly (not through redux), so formBPBKSStatus.loading never turns on.
+  // Without this guard a second tap while the request is in flight sends the same BPBKS twice, and both
+  // requests pass the server's duplicate check because neither has been saved yet.
+  const submittingRef = useRef(false)
+  const [submitting, setSubmitting] = useState(false)
+  // One tempId per submission. Kept when a save fails without a server answer (timeout / network), so the
+  // retry is recognised by the server if the first attempt did reach it; renewed after a server answer.
+  const tempIdRef = useRef(`BPBKS_${Date.now()}`)
+
   const onSubmit = async (value: any) => {
+    if (submittingRef.current) return
+    submittingRef.current = true
+    setSubmitting(true)
+    let saved = false
+    try {
+      saved = await submitBPBKS(value)
+    } finally {
+      // Stay locked once saved: the screen is closing and another tap must not save again.
+      if (!saved) {
+        submittingRef.current = false
+        setSubmitting(false)
+      }
+    }
+  }
+
+  /** Returns true when the BPBKS was saved (online or offline) and the screen is closing. */
+  const submitBPBKS = async (value: any): Promise<boolean> => {
     // Double-check koneksi langsung dari device
     const netInfoState = await NetInfo.fetch()
     const isActuallyConnected = netInfoState.isConnected && netInfoState.isInternetReachable !== false
@@ -286,22 +312,22 @@ const BPBKSForm = () => {
     
     // Validasi TPH
     if (!validateTPH()) {
-      return
+      return false
     }
     
     // Mode Edit
     if (isEdit) {
       const requestBody = constructToFormDataUpdate(value)
       dispatch(actions.editBPBKS.request({ loading: true, data: requestBody }))
-      return
+      return false
     }
 
     // Mode Create
-    const requestBodyCreate = constructToFormDataCreate(value)
+    const requestBodyCreate = { ...constructToFormDataCreate(value), tempId: tempIdRef.current }
     
     // GUNAKAN NetInfo langsung untuk deteksi koneksi yang lebih akurat
     if (!isActuallyConnected) {
-      const tempId = `BPBKS_${Date.now()}`
+      const tempId = tempIdRef.current
       
       // Persist foto ke DocumentDirectory agar URI tetap valid setelah restart
       const persistedTphs = await Promise.all(
@@ -372,7 +398,7 @@ const BPBKSForm = () => {
       setTimeout(() => {
         navigation.goBack()
       }, 100)
-      return
+      return true
     }
 
     // ONLINE MODE: Direct API call
@@ -383,9 +409,10 @@ const BPBKSForm = () => {
       
       // Upload photos untuk setiap TPH
       let failedPhotoUploads = 0
+      let lastPhotoError = ''
       for (let i = 0; i < tphForm.length; i++) {
         const tph = tphForm[i] as any
-        const createdTph = createdTphs[i]
+        const createdTph = System.instance.bpbksService.findCreatedTph(createdTphs, tph.tphId, selectedUser, i)
         if (createdTph?.id && (tph.photoFruitFront || tph.photoFruitBack || tph.photoFruitSide || tph.photoKrani)) {
           try {
             await System.instance.bpbksService.uploadPhotosWithRetry(createdTph.id, {
@@ -396,6 +423,7 @@ const BPBKSForm = () => {
             })
           } catch (photoError: any) {
             failedPhotoUploads++
+            lastPhotoError = photoError?.message || ''
             console.error('Failed to upload photo:', photoError?.response?.status, photoError?.message)
           }
         }
@@ -416,13 +444,17 @@ const BPBKSForm = () => {
       if (failedPhotoUploads > 0) {
         Alert.alert(
           'Foto belum terupload',
-          `BPBKS tersimpan, tapi foto untuk ${failedPhotoUploads} TPH gagal diupload. Periksa koneksi internet dan laporkan ke admin bila berulang.`,
+          `BPBKS tersimpan, tapi foto untuk ${failedPhotoUploads} TPH gagal diupload. Periksa koneksi internet dan laporkan ke admin bila berulang.${lastPhotoError ? `\n\nDetail: ${lastPhotoError}` : ''}`,
         )
       }
       navigation.goBack()
+      return true
     } catch (e: any) {
       console.error('❌ Failed to submit BPBKS:', e)
-      showErrorToast(e?.response?.data?.message?.id || 'Gagal menyimpan')
+      // The server answered (e.g. 409): this attempt was not saved, so the next one is a new submission.
+      if (e?.response) tempIdRef.current = `BPBKS_${Date.now()}`
+      showErrorToast(e?.message || 'Gagal menyimpan')
+      return false
     }
   }
 
@@ -679,9 +711,9 @@ const BPBKSForm = () => {
       <View style={styles.wrapSubmitButton}>
         <Button
           style={{ marginBottom: 26 }}
-          disabled={Boolean(formBPBKSStatus?.loading || !isFormValid)}
+          disabled={Boolean(submitting || formBPBKSStatus?.loading || !isFormValid)}
           onPress={handleSubmit(onSubmit)}>
-          <Text color="white">{formBPBKSStatus?.loading ? 'Loading...' : 'Simpan'}</Text>
+          <Text color="white">{submitting || formBPBKSStatus?.loading ? 'Loading...' : 'Simpan'}</Text>
         </Button>
       </View>
     </SafeAreaView>

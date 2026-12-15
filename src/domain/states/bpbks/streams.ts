@@ -1,4 +1,4 @@
-import {map, catchError, filter, switchMap, concatMap} from 'rxjs/operators'
+import {map, catchError, filter, switchMap, concatMap, finalize} from 'rxjs/operators'
 import {from, of, EMPTY} from 'rxjs'
 import {isActionOf} from 'typesafe-actions'
 import * as actions from '@app/domain/states/bpbks/actions'
@@ -23,24 +23,50 @@ const autoSyncOnOnline: StreamType = (action$, state$) => {
   )
 }
 
+// tempIds of offline BPBKS currently being sent. syncBPBKS is triggered from several places (interval, back
+// online, list screen, sync button) and formBPBKSStatus.loading can be cleared by a screen mid-request, so the
+// same item used to be sent twice at once and saved twice on the server.
+const inFlightSyncTempIds = new Set<string>()
+
 const syncBPBKS: StreamType = (action$, state$) => {
   return action$.pipe(
     filter(isActionOf(actions.syncBPBKS)),
-    concatMap(() => {
+    concatMap(action => {
       const loading = state$?.value?.bpbks.formBPBKSStatus?.loading
       const data = state$?.value?.bpbks.formBPBKSStatus?.data
       const isConnected = state$?.value?.network.isConnected
       const listTemporary = state$?.value?.bpbks?.bpbksListTemp || []
-      const lastIndex = listTemporary.length - 1
-      const allow = Boolean(
-        isConnected && !loading && listTemporary.length > 0 && data?.tempId !== listTemporary[lastIndex].tempId,
-      )
-      if (!allow) {
+      if (!isConnected || loading || listTemporary.length === 0) {
         return EMPTY
       }
+
+      // A manual retry gives drafts the server rejected one more chance: clear the flag, then sync as usual.
+      const rejected = listTemporary.filter(item => item.syncRejected && item.tempId)
+      if (action.payload?.retryRejected && rejected.length > 0) {
+        return [
+          ...rejected.map(item =>
+            actions.updateBPBKSTempStatus({tempId: item.tempId!, syncStatus: 'failed', syncRejected: false}),
+          ),
+          actions.syncBPBKS(),
+        ]
+      }
+
+      // Oldest first (new drafts are added at the front). Drafts the server rejected are skipped so one bad draft
+      // no longer blocks the rest, and drafts that failed on a network or server error go after untried ones.
+      const candidates = [...listTemporary]
+        .reverse()
+        .filter(
+          item =>
+            item.tempId && item.tempId !== data?.tempId && !inFlightSyncTempIds.has(item.tempId) && !item.syncRejected,
+        )
+      const next = candidates.find(item => item.syncStatus !== 'failed') || candidates[0]
+      if (!next?.tempId) {
+        return EMPTY
+      }
+      inFlightSyncTempIds.add(next.tempId)
       return [
-        actions.updateBPBKSTempStatus({tempId: listTemporary[lastIndex].tempId!, syncStatus: 'syncing'}),
-        actions.createBPBKS.request({loading: true, data: listTemporary[lastIndex]}),
+        actions.updateBPBKSTempStatus({tempId: next.tempId, syncStatus: 'syncing'}),
+        actions.createBPBKS.request({loading: true, data: next}),
       ]
     }),
   )
@@ -49,7 +75,8 @@ const syncBPBKS: StreamType = (action$, state$) => {
 const createBPBKS: StreamType = (action$, state$, api) => {
   return action$.pipe(
     filter(isActionOf(actions.createBPBKS.request)),
-    switchMap(action => {
+    // concatMap, not switchMap: a newer request must not drop the result of one already sent to the server
+    concatMap(action => {
       const newData = !action.payload.data?.tempId
       const isConnected = state$?.value?.network.isConnected
       const tempId = uuid.v4()
@@ -80,7 +107,7 @@ const createBPBKS: StreamType = (action$, state$, api) => {
 
           // Upload photos for each TPH after successful create
           const uploadPromises = tphForms.map(async (tph: any, i: number) => {
-            const createdTph = createdTphs[i]
+            const createdTph = api.bpbksService.findCreatedTph(createdTphs, tph.tphId, action.payload.data?.harvesterId, i)
             if (!createdTph?.id) return
             
             const photoFields = ['photoFruitFront', 'photoFruitBack', 'photoFruitSide', 'photoKrani'] as const
@@ -153,13 +180,27 @@ const createBPBKS: StreamType = (action$, state$, api) => {
           }
           // kalau sync retry gagal, tandai failed
           if (syncingTempId) {
+            // The server answered and refused this draft (duplicate, validation...): sending it again will not
+            // help, so mark it and move on to the next draft. Network/server errors stop here and retry later.
+            const status = error?.response?.status
+            const syncRejected = Boolean(status && status >= 400 && status < 500 && ![401, 403, 408, 429].includes(status))
             return of(
-              actions.updateBPBKSTempStatus({tempId: syncingTempId, syncStatus: 'failed', syncError: error?.message}),
+              actions.updateBPBKSTempStatus({
+                tempId: syncingTempId,
+                syncStatus: 'failed',
+                syncError: error?.message,
+                syncRejected,
+              }),
               actions.createBPBKS.failure({loading: false, error}),
               actions.clearFormBPBKSStatus(),
+              ...(syncRejected ? [actions.syncBPBKS()] : []),
             )
           }
           return of(actions.createBPBKS.failure({loading: false, error}), actions.clearFormBPBKSStatus())
+        }),
+        finalize(() => {
+          const syncingTempId = action.payload.data?.tempId
+          if (syncingTempId) inFlightSyncTempIds.delete(syncingTempId)
         }),
       )
     }),
@@ -203,13 +244,14 @@ const deleteBPBKS: StreamType = (action$, state$, api) => {
         return of(
           actions.deleteBPBKSEmployeeTemp(action.payload.data),
           actions.deleteBPBKS.success({loading: false, data: action.payload.data}),
-          actions.clearDeleteBPBKSStatus(),
         )
       }
       return from(api.bpbksService.deleteBPBKS(action.payload.data?.id as string)).pipe(
         //@ts-ignore
-        concatMap(data => [actions.deleteBPBKS.success({loading: false, data}), actions.clearDeleteBPBKSStatus()]),
-        catchError(error => of(actions.deleteBPBKS.failure({loading: false, error}), actions.clearDeleteBPBKSStatus())),
+        // The list screen clears the status after handling it. Clearing here, right after success/failure,
+        // gets batched into one render, so the screen never sees the result and does not refresh.
+        concatMap(data => [actions.deleteBPBKS.success({loading: false, data})]),
+        catchError(error => of(actions.deleteBPBKS.failure({loading: false, error}))),
       )
     }),
   )
