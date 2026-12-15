@@ -19,6 +19,7 @@ import {constructHtmlBodyToPdf} from '@app/presentations/utils/html/userDataHtml
 import * as notifications from '@utils/notifications/eksportNotification'
 import * as c from '@utils/notifications/constantsNotificationt'
 import {useNetInfo} from '@react-native-community/netinfo'
+import {useUnsentDrafts} from '@app/presentations/hooks/useUnsentDrafts'
 
 const ProfilePage = () => {
   const isFocused = useIsFocused()
@@ -28,6 +29,7 @@ const ProfilePage = () => {
   const netInfo = useNetInfo()
 
   const [isModalOpen, setModalOpen] = useState<boolean>(false)
+  const unsentDrafts = useUnsentDrafts()
   
   const syncStatus = useSelector((state: RootStateType) => state.user?.syncMasterDataStatus)
   const isSyncing = syncStatus?.loading === true
@@ -212,12 +214,15 @@ const ProfilePage = () => {
     <ModalAsk
       isDanger={true}
       isOpen={isModalOpen}
-      title="Keluar?"
+      title={unsentDrafts.total > 0 ? 'Data belum terkirim!' : 'Keluar?'}
       onTouchOutside={() => setModalOpen(false)}
       description={
-        'Apakah anda yakin ingin keluar dari aplikasi? Data offline juga akan ikut terhapus jika anda logout'
+        unsentDrafts.total > 0
+          ? `Masih ada ${unsentDrafts.total} draft yang belum terkirim ke server (${unsentDrafts.summary}). ` +
+            'Jika keluar sekarang, data ini akan HILANG PERMANEN. Unggah dulu dari menu masing-masing sebelum keluar.'
+          : 'Apakah anda yakin ingin keluar dari aplikasi?'
       }
-      positiveButtonText={'Keluar'}
+      positiveButtonText={unsentDrafts.total > 0 ? 'Tetap keluar' : 'Keluar'}
       onPositiveButtonTap={() => {
         logout()
 

@@ -135,6 +135,10 @@ export type BPBKSSyncStatus = 'pending' | 'syncing' | 'synced' | 'failed'
 
 export interface IBPBKSFormDataCreate {
   tempId?: string
+  // Offline draft sync state. syncRejected: the server refused the draft (4xx), so auto sync skips it.
+  syncStatus?: BPBKSSyncStatus
+  syncError?: string
+  syncRejected?: boolean
   divisionId: string
   date: string
   foremanId: string
