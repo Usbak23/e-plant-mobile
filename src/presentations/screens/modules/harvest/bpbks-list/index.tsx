@@ -348,8 +348,11 @@ const BPBKSList = () => {
       title = `${drafts.length} draft menunggu koneksi`
       subtitle = 'Akan diunggah otomatis saat kembali online'
     } else if (hasFailed) {
+      const rejected = failedDrafts.find(draft => draft?.syncRejected)
       title = `${failedDrafts.length} dari ${drafts.length} draft gagal diunggah`
-      subtitle = failedDrafts[0]?.syncError || 'Periksa koneksi lalu coba lagi'
+      subtitle = rejected
+        ? `Ditolak server: ${rejected.syncError || 'data tidak valid'}. Hapus draft jika datanya sudah ada`
+        : failedDrafts[0]?.syncError || 'Periksa koneksi lalu coba lagi'
       actionLabel = 'Coba lagi'
     }
 
@@ -360,7 +363,8 @@ const BPBKSList = () => {
           if (!isConnected) {
             return showErrorToast('Anda dalam mode offline')
           }
-          dispatch(actions.syncBPBKS())
+          // Pressed by the user, so drafts the server rejected are sent again too.
+          dispatch(actions.syncBPBKS({retryRejected: true}))
         }}
         style={[
           styles.syncView,

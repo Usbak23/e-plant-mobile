@@ -112,11 +112,13 @@ const bkmReducer = createReducer<IRSBPBKS, ActionsType>(DEFAULT_STATE as IRSBPBK
     }
   })
   .handleType(actions.updateBPBKSTempStatus, (state: IRSBPBKS, action: any) => {
-    const {tempId, syncStatus, syncError} = action.payload
+    const {tempId, syncStatus, syncError, syncRejected} = action.payload
     return {
       ...state,
       bpbksListTemp: state.bpbksListTemp?.map((e: bkmTemp) =>
-        e.tempId === tempId ? {...e, syncStatus, syncError: syncError || undefined} : e,
+        e.tempId === tempId
+          ? {...e, syncStatus, syncError: syncError || undefined, syncRejected: Boolean(syncRejected)}
+          : e,
       ),
     }
   })

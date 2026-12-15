@@ -24,7 +24,7 @@ interface Props {
     organization: IOrganizationRowAll
     date: string
   }
-  item: Doc & { isTemp: boolean; syncStatus?: BPBKSSyncStatus; syncError?: string }
+  item: Doc & { isTemp: boolean; syncStatus?: BPBKSSyncStatus; syncError?: string; syncRejected?: boolean }
   onTap?: (item?: Doc) => void
   onPopupEdit?: (item?: Doc) => void
   onPopupDelete?: (item?: Doc) => void
@@ -35,6 +35,7 @@ const syncDotColor: Record<string, string> = {
   syncing: '#4A90E2',   // Blue
   success: '#4ce24a',   // Green
   error: '#D0021B',     // Red
+  failed: '#D0021B',    // Red
 }
 
 const SyncDot = ({ status }: { status?: string }) => {
@@ -53,11 +54,13 @@ const SyncDot = ({ status }: { status?: string }) => {
   )
 }
 
-const SyncStatusBadge = ({ status, error }: { status?: string; error?: string }) => {
+const SyncStatusBadge = ({ status, error, rejected }: { status?: string; error?: string; rejected?: boolean }) => {
   if (!status) return null
 
   const getStatusLabel = () => {
     switch (status) {
+      case 'failed':
+        return rejected ? 'Ditolak server, tidak dikirim ulang otomatis' : 'Gagal, akan dicoba lagi'
       case 'pending':
         return 'Pending'
       case 'syncing':
@@ -227,7 +230,7 @@ const BKMCard = ({ bpbksData, ...props }: Props) => {
           </View>
           <View style={{ flex: 1 }} />
         </View>
-        {syncStatus && <SyncStatusBadge status={syncStatus} error={syncError} />}
+        {syncStatus && <SyncStatusBadge status={syncStatus} error={syncError} rejected={props.item?.syncRejected} />}
       </View>
     </TouchableOpacity>
   )

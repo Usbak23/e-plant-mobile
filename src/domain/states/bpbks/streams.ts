@@ -31,23 +31,42 @@ const inFlightSyncTempIds = new Set<string>()
 const syncBPBKS: StreamType = (action$, state$) => {
   return action$.pipe(
     filter(isActionOf(actions.syncBPBKS)),
-    concatMap(() => {
+    concatMap(action => {
       const loading = state$?.value?.bpbks.formBPBKSStatus?.loading
       const data = state$?.value?.bpbks.formBPBKSStatus?.data
       const isConnected = state$?.value?.network.isConnected
       const listTemporary = state$?.value?.bpbks?.bpbksListTemp || []
-      const lastIndex = listTemporary.length - 1
-      const allow = Boolean(
-        isConnected && !loading && listTemporary.length > 0 && data?.tempId !== listTemporary[lastIndex].tempId,
-      )
-      const syncTempId = allow ? listTemporary[lastIndex].tempId : undefined
-      if (!allow || (syncTempId && inFlightSyncTempIds.has(syncTempId))) {
+      if (!isConnected || loading || listTemporary.length === 0) {
         return EMPTY
       }
-      if (syncTempId) inFlightSyncTempIds.add(syncTempId)
+
+      // A manual retry gives drafts the server rejected one more chance: clear the flag, then sync as usual.
+      const rejected = listTemporary.filter(item => item.syncRejected && item.tempId)
+      if (action.payload?.retryRejected && rejected.length > 0) {
+        return [
+          ...rejected.map(item =>
+            actions.updateBPBKSTempStatus({tempId: item.tempId!, syncStatus: 'failed', syncRejected: false}),
+          ),
+          actions.syncBPBKS(),
+        ]
+      }
+
+      // Oldest first (new drafts are added at the front). Drafts the server rejected are skipped so one bad draft
+      // no longer blocks the rest, and drafts that failed on a network or server error go after untried ones.
+      const candidates = [...listTemporary]
+        .reverse()
+        .filter(
+          item =>
+            item.tempId && item.tempId !== data?.tempId && !inFlightSyncTempIds.has(item.tempId) && !item.syncRejected,
+        )
+      const next = candidates.find(item => item.syncStatus !== 'failed') || candidates[0]
+      if (!next?.tempId) {
+        return EMPTY
+      }
+      inFlightSyncTempIds.add(next.tempId)
       return [
-        actions.updateBPBKSTempStatus({tempId: listTemporary[lastIndex].tempId!, syncStatus: 'syncing'}),
-        actions.createBPBKS.request({loading: true, data: listTemporary[lastIndex]}),
+        actions.updateBPBKSTempStatus({tempId: next.tempId, syncStatus: 'syncing'}),
+        actions.createBPBKS.request({loading: true, data: next}),
       ]
     }),
   )
@@ -161,10 +180,20 @@ const createBPBKS: StreamType = (action$, state$, api) => {
           }
           // kalau sync retry gagal, tandai failed
           if (syncingTempId) {
+            // The server answered and refused this draft (duplicate, validation...): sending it again will not
+            // help, so mark it and move on to the next draft. Network/server errors stop here and retry later.
+            const status = error?.response?.status
+            const syncRejected = Boolean(status && status >= 400 && status < 500 && ![401, 403, 408, 429].includes(status))
             return of(
-              actions.updateBPBKSTempStatus({tempId: syncingTempId, syncStatus: 'failed', syncError: error?.message}),
+              actions.updateBPBKSTempStatus({
+                tempId: syncingTempId,
+                syncStatus: 'failed',
+                syncError: error?.message,
+                syncRejected,
+              }),
               actions.createBPBKS.failure({loading: false, error}),
               actions.clearFormBPBKSStatus(),
+              ...(syncRejected ? [actions.syncBPBKS()] : []),
             )
           }
           return of(actions.createBPBKS.failure({loading: false, error}), actions.clearFormBPBKSStatus())
