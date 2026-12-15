@@ -1,11 +1,11 @@
-E-Plantation Staging v8.2.3
+E-Plantation Staging v8.3.0
 
-Build: #36
+Build: #37
 Environment: Staging
 
 Recent changes:
-- Merge branch 'fix/multipart-content-type' into 'staging'
-- fix(bpbks): show server error message and photo upload failure reason
-- fix(bpbks): attach uploaded photos to the matching TPH and harvester
-- fix(api): send multipart Content-Type for FormData uploads on Android
 - Merge branch 'feat/offline-first' into 'staging'
+- fix(bpbks): delete the whole offline draft from the list, even with several TPHs
+- feat(auth): warn about unsent offline drafts before logout and password change
+- fix(bpbks): skip drafts the server rejected so they no longer block offline sync
+- feat(bpbks): show draft upload progress in the list banner
