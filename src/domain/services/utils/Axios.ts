@@ -35,10 +35,12 @@ Axios.interceptors.request.use(async config => {
   config.headers = config.headers ?? {}
   config.headers['Authorization'] = token
 
-  // Jangan override Content-Type jika sudah di-set (misal: multipart/form-data untuk upload foto)
-  // Biarkan Axios set boundary secara otomatis untuk FormData
+  // React Native: the native networking layer (OkHttp) builds the multipart body and boundary
+  // itself, but it requires a multipart/* Content-Type. Without one, axios defaults POST to
+  // application/x-www-form-urlencoded and OkHttp throws
+  // "multipart != application/x-www-form-urlencoded", so the request is never sent.
   if (config.data instanceof FormData) {
-    delete config.headers['Content-Type']
+    config.headers['Content-Type'] = 'multipart/form-data'
   }
 
   return config

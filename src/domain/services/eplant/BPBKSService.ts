@@ -91,6 +91,22 @@ export default class BKMService extends BaseService {
     return POST(`${this.d.eplantDomain}/api/eplant-server/web/v0/bpbks/upload-photos`, formData, { 'Content-Type': 'multipart/form-data' })
   }
 
+  /**
+   * bpbks/create returns every bpbksTphs of the BPBKS header (shared by several harvesters),
+   * so match the created row by TPH + harvester instead of by array index.
+   */
+  findCreatedTph(createdTphs: any[], tphId?: string, harvesterId?: string, fallbackIndex?: number): any {
+    const rowTphId = (ct: any) => ct?.tph?.id ?? ct?.tphId
+    const rowHarvesterId = (ct: any) => ct?.harvester?.id ?? ct?.harvesterId
+    if (tphId) {
+      const exact = createdTphs.find(ct => rowTphId(ct) === tphId && (!harvesterId || rowHarvesterId(ct) === harvesterId))
+      if (exact) return exact
+      const byTph = createdTphs.find(ct => rowTphId(ct) === tphId)
+      if (byTph) return byTph
+    }
+    return fallbackIndex !== undefined ? createdTphs[fallbackIndex] : undefined
+  }
+
   /** uploadPhotos with retries (field networks are flaky). Throws the last error if every attempt fails. */
   async uploadPhotosWithRetry(
     bpbksTphId: string,

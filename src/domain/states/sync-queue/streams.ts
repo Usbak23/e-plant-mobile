@@ -41,7 +41,7 @@ const autoSyncOnConnectionRestore: StreamType = (action$, state$, api) => {
                     const tphForms = item.data?.tphs || []
                     const uploadPromises = tphForms.map((tph: any, i: number) => {
                       // Match by tphId to ensure correct photo-to-record mapping
-                      const createdTph = createdTphs.find((ct: any) => ct.tph?.id === tph.tphId || ct.tphId === tph.tphId) || createdTphs[i]
+                      const createdTph = api.bpbksService.findCreatedTph(createdTphs, tph.tphId, item.data?.harvesterId, i)
                       if (createdTph?.id && (tph.photoFruitFront || tph.photoFruitBack || tph.photoFruitSide || tph.photoKrani)) {
                         return api.bpbksService.uploadPhotosWithRetry(createdTph.id, {
                           photoFruitFront: tph.photoFruitFront,

@@ -212,21 +212,21 @@ const BPBKSList = () => {
 
   useEffect(() => {
     const error = deleteBPBKSStatus?.error
-    if (error) {
-      setModalInfo({
-        ...modalInfo,
-        isDanger: true,
-        isOpen: true,
-        message: error.message,
-      })
-    }
     setSelected(undefined)
+    if (!error) return
+    setModalInfo({
+      ...modalInfo,
+      isDanger: true,
+      isOpen: true,
+      message: error.message,
+    })
+    dispatch(actions.clearDeleteBPBKSStatus())
   }, [deleteBPBKSStatus?.error])
 
   useEffect(() => {
     setSelected(undefined)
-    const data = deleteBPBKSStatus?.data?.data
-    if (data?.code == 200) {
+    if (!deleteBPBKSStatus?.data) return
+    if (deleteBPBKSStatus.data?.data?.code == 200) {
       getData()
       setModalInfo({
         ...modalInfo,
@@ -235,6 +235,7 @@ const BPBKSList = () => {
         message: '',
       })
     }
+    dispatch(actions.clearDeleteBPBKSStatus())
   }, [deleteBPBKSStatus?.data])
 
   useEffect(() => {
