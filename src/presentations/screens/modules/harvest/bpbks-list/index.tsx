@@ -252,10 +252,12 @@ const BPBKSList = () => {
   }, [isFocused])
 
   useEffect(() => {
+    // Clear first: clearing after syncBPBKS reset the in-flight loading flag and let another trigger
+    // send the same offline BPBKS again.
+    dispatch(actions.clearFormBPBKSStatus())
     if (isConnected && hasOffline) {
       dispatch(actions.syncBPBKS())
     }
-    dispatch(actions.clearFormBPBKSStatus())
   }, [])
 
   useEffect(() => {

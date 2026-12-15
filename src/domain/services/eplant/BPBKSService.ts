@@ -19,6 +19,8 @@ export default class BKMService extends BaseService {
       harvesterId: formData?.harvesterId,
       cutNumber: formData?.cutNumber,
       gardenTonnageId: formData?.gardenTonnageId,
+      // Lets the server recognise a retry of a submission it already saved and return it instead of a duplicate.
+      tempId: formData?.tempId,
       tphs: formData?.tphs?.map((e: IBPBKSFormDataCreate['tphs'][number]) => ({
         tphId: e?.tphId,
         blockId: e?.blockId,

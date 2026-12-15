@@ -276,6 +276,9 @@ const BPBKSForm = () => {
   // requests pass the server's duplicate check because neither has been saved yet.
   const submittingRef = useRef(false)
   const [submitting, setSubmitting] = useState(false)
+  // One tempId per submission. Kept when a save fails without a server answer (timeout / network), so the
+  // retry is recognised by the server if the first attempt did reach it; renewed after a server answer.
+  const tempIdRef = useRef(`BPBKS_${Date.now()}`)
 
   const onSubmit = async (value: any) => {
     if (submittingRef.current) return
@@ -320,11 +323,11 @@ const BPBKSForm = () => {
     }
 
     // Mode Create
-    const requestBodyCreate = constructToFormDataCreate(value)
+    const requestBodyCreate = { ...constructToFormDataCreate(value), tempId: tempIdRef.current }
     
     // GUNAKAN NetInfo langsung untuk deteksi koneksi yang lebih akurat
     if (!isActuallyConnected) {
-      const tempId = `BPBKS_${Date.now()}`
+      const tempId = tempIdRef.current
       
       // Persist foto ke DocumentDirectory agar URI tetap valid setelah restart
       const persistedTphs = await Promise.all(
@@ -448,6 +451,8 @@ const BPBKSForm = () => {
       return true
     } catch (e: any) {
       console.error('❌ Failed to submit BPBKS:', e)
+      // The server answered (e.g. 409): this attempt was not saved, so the next one is a new submission.
+      if (e?.response) tempIdRef.current = `BPBKS_${Date.now()}`
       showErrorToast(e?.message || 'Gagal menyimpan')
       return false
     }

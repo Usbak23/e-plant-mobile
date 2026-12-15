@@ -1,4 +1,4 @@
-import {map, catchError, filter, switchMap, concatMap} from 'rxjs/operators'
+import {map, catchError, filter, switchMap, concatMap, finalize} from 'rxjs/operators'
 import {from, of, EMPTY} from 'rxjs'
 import {isActionOf} from 'typesafe-actions'
 import * as actions from '@app/domain/states/bpbks/actions'
@@ -23,6 +23,11 @@ const autoSyncOnOnline: StreamType = (action$, state$) => {
   )
 }
 
+// tempIds of offline BPBKS currently being sent. syncBPBKS is triggered from several places (interval, back
+// online, list screen, sync button) and formBPBKSStatus.loading can be cleared by a screen mid-request, so the
+// same item used to be sent twice at once and saved twice on the server.
+const inFlightSyncTempIds = new Set<string>()
+
 const syncBPBKS: StreamType = (action$, state$) => {
   return action$.pipe(
     filter(isActionOf(actions.syncBPBKS)),
@@ -35,9 +40,11 @@ const syncBPBKS: StreamType = (action$, state$) => {
       const allow = Boolean(
         isConnected && !loading && listTemporary.length > 0 && data?.tempId !== listTemporary[lastIndex].tempId,
       )
-      if (!allow) {
+      const syncTempId = allow ? listTemporary[lastIndex].tempId : undefined
+      if (!allow || (syncTempId && inFlightSyncTempIds.has(syncTempId))) {
         return EMPTY
       }
+      if (syncTempId) inFlightSyncTempIds.add(syncTempId)
       return [
         actions.updateBPBKSTempStatus({tempId: listTemporary[lastIndex].tempId!, syncStatus: 'syncing'}),
         actions.createBPBKS.request({loading: true, data: listTemporary[lastIndex]}),
@@ -49,7 +56,8 @@ const syncBPBKS: StreamType = (action$, state$) => {
 const createBPBKS: StreamType = (action$, state$, api) => {
   return action$.pipe(
     filter(isActionOf(actions.createBPBKS.request)),
-    switchMap(action => {
+    // concatMap, not switchMap: a newer request must not drop the result of one already sent to the server
+    concatMap(action => {
       const newData = !action.payload.data?.tempId
       const isConnected = state$?.value?.network.isConnected
       const tempId = uuid.v4()
@@ -160,6 +168,10 @@ const createBPBKS: StreamType = (action$, state$, api) => {
             )
           }
           return of(actions.createBPBKS.failure({loading: false, error}), actions.clearFormBPBKSStatus())
+        }),
+        finalize(() => {
+          const syncingTempId = action.payload.data?.tempId
+          if (syncingTempId) inFlightSyncTempIds.delete(syncingTempId)
         }),
       )
     }),
