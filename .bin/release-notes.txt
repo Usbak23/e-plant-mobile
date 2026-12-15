@@ -1,11 +1,11 @@
-E-Plantation Staging v8.3.0
+E-Plantation Production v8.3.1
 
-Build: #37
-Environment: Staging
+Build: #17
+Environment: Production
 
 Recent changes:
+- Merge branch 'staging' into 'production'
+- [skip ci] bump version 8.3.0
 - Merge branch 'feat/offline-first' into 'staging'
 - fix(bpbks): delete the whole offline draft from the list, even with several TPHs
 - feat(auth): warn about unsent offline drafts before logout and password change
-- fix(bpbks): skip drafts the server rejected so they no longer block offline sync
-- feat(bpbks): show draft upload progress in the list banner
