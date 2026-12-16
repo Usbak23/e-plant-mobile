@@ -1,5 +1,5 @@
-import React, {useCallback, useEffect, useState} from 'react'
-import {ActivityIndicator, FlatList, RefreshControl, SafeAreaView, TouchableOpacity, View} from 'react-native'
+import React, {useCallback, useEffect, useRef, useState} from 'react'
+import {ActivityIndicator, Alert, FlatList, RefreshControl, SafeAreaView, TouchableOpacity, View} from 'react-native'
 import styles from '@app/presentations/screens/modules/attendance/attendance-list/styles'
 import {
   Header,
@@ -31,6 +31,7 @@ import {IRSBPBKS} from '@app/domain/states/bpbks/reducer'
 import {useBPBKSLists} from '@app/domain/states/bpbks/hooks'
 import downloadFile from '@app/presentations/utils/downloadFile'
 import {useIsAllowedToOrganizeBPBKS} from '@app/domain/states/user/hooks'
+import {deletePhotoFile} from '@app/domain/services/utils/photoFiles'
 import * as notifications from '@utils/notifications/eksportNotification'
 import * as c from '@utils/notifications/constantsNotificationt'
 
@@ -81,7 +82,7 @@ const BPBKSList = () => {
     return datas
   }
 
-  const {deleteBPBKSStatus, formBPBKSStatus, bpbksAll, bpbksListTemp}: IRSBPBKS = useSelector(
+  const {deleteBPBKSStatus, formBPBKSStatus, bpbksAll, bpbksListTemp, photoUploadQueue}: IRSBPBKS = useSelector(
     (state: RootStateType) => state?.bpbks || {},
   )
   const isConnected = useSelector((state: RootStateType) => state?.network.isConnected)
@@ -131,11 +132,35 @@ const BPBKSList = () => {
     return () => clearTimeout(timer)
   }, [isUploadingDrafts, drafts.length])
 
+  // Photos of saved BPBKS still uploading in the background (see processPhotoQueue).
+  const photoQueue = photoUploadQueue || []
+  const isUploadingPhotos = photoQueue.some(item => item.status === 'uploading')
+  const failedPhotos = photoQueue.filter(item => item.status === 'failed')
+  const [photoRunTotal, setPhotoRunTotal] = useState(0)
+  useEffect(() => {
+    if (isUploadingPhotos) {
+      setPhotoRunTotal(total => Math.max(total, photoQueue.length))
+      return
+    }
+    // Same as drafts: no TPH is uploading for a moment between two uploads.
+    const timer = setTimeout(() => setPhotoRunTotal(0), 1500)
+    return () => clearTimeout(timer)
+  }, [isUploadingPhotos, photoQueue.length])
+
   const getData = useCallback(() => {
     // Clear state lama sebelum fetch data baru
     dispatch(actions.clearBPBKSAll())
     dispatch(actions.getBPBKSAll.request({loading: true, data: params}))
   }, [params.organizationId, params.divisionId, params.foremanId, params.date])
+
+  // The list was loaded before the photos arrived: reload once the queue is empty so the cards show them.
+  const previousPhotoQueueLength = useRef(photoQueue.length)
+  useEffect(() => {
+    if (previousPhotoQueueLength.current > 0 && photoQueue.length === 0 && isFocused) {
+      getData()
+    }
+    previousPhotoQueueLength.current = photoQueue.length
+  }, [photoQueue.length])
 
   const handleSearch = (search: string) => {
     setQuery({...query, search})
@@ -274,6 +299,9 @@ const BPBKSList = () => {
     if (isConnected && hasOffline) {
       dispatch(actions.syncBPBKS())
     }
+    if (isConnected && photoQueue.length > 0) {
+      dispatch(actions.processBPBKSPhotoQueue({retryFailed: true}))
+    }
   }, [])
 
   useEffect(() => {
@@ -329,6 +357,7 @@ const BPBKSList = () => {
         }} 
       />
       {hasOffline ? <OfflineView /> : null}
+      {photoQueue.length > 0 ? <PhotoUploadView /> : null}
     </View>
   )
 
@@ -397,6 +426,101 @@ const BPBKSList = () => {
           )}
         </View>
         {isUploadingDrafts && total > 0 && (
+          <View style={{height: 4, borderRadius: 2, marginTop: 8, backgroundColor: theme.colors.white, overflow: 'hidden'}}>
+            <View style={{height: 4, width: `${(done / total) * 100}%`, backgroundColor: color}} />
+          </View>
+        )}
+      </TouchableOpacity>
+    )
+  }
+
+  const PhotoUploadView = () => {
+    const total = Math.max(photoRunTotal, photoQueue.length)
+    const done = total - photoQueue.length
+    const hasFailed = !isUploadingPhotos && failedPhotos.length > 0
+    const color = hasFailed ? theme.colors.redDark : theme.colors.tealDark
+
+    let title = `Foto ${photoQueue.length} TPH belum terkirim`
+    let subtitle = 'Data BPBKS sudah tersimpan. Ketuk Kirim untuk mengirim fotonya'
+    let actionLabel = 'Kirim'
+    if (isUploadingPhotos) {
+      title = `Mengirim foto TPH ${Math.min(done + 1, total)} dari ${total}...`
+      subtitle = 'Data BPBKS sudah tersimpan. Foto dikirim di latar belakang'
+    } else if (!isConnected) {
+      title = `Foto ${photoQueue.length} TPH menunggu koneksi`
+      subtitle = 'Akan dikirim otomatis saat kembali online'
+    } else if (hasFailed) {
+      const rejected = failedPhotos.find(item => item.rejected)
+      title = `Foto ${failedPhotos.length} TPH gagal terkirim`
+      subtitle = rejected
+        ? `Ditolak server: ${rejected.error || 'foto tidak valid'}`
+        : failedPhotos[0]?.error || 'Periksa koneksi lalu coba lagi'
+      actionLabel = 'Coba lagi'
+    }
+
+    const retry = () => dispatch(actions.processBPBKSPhotoQueue({retryFailed: true, retryRejected: true}))
+    const onPress = () => {
+      if (!isConnected) {
+        return showErrorToast('Anda dalam mode offline')
+      }
+      const rejected = photoQueue.filter(item => item.rejected)
+      // Resending what the server refused rarely helps, so also offer to drop those photos (the BPBKS stays).
+      if (rejected.length > 0 && rejected.length === photoQueue.length) {
+        return Alert.alert(
+          'Foto ditolak server',
+          `Foto ${rejected.length} TPH ditolak server${rejected[0].error ? `: ${rejected[0].error}` : ''}. Data BPBKS tetap tersimpan.`,
+          [
+            {text: 'Batal', style: 'cancel'},
+            {
+              text: 'Buang foto',
+              style: 'destructive',
+              onPress: () => {
+                rejected.forEach(item => Object.values(item.photos).forEach(photo => deletePhotoFile(photo)))
+                dispatch(actions.removeBPBKSPhotoUpload({bpbksTphIds: rejected.map(item => item.bpbksTphId)}))
+              },
+            },
+            {text: 'Kirim ulang', onPress: retry},
+          ],
+        )
+      }
+      retry()
+    }
+
+    return (
+      <TouchableOpacity
+        disabled={isUploadingPhotos}
+        onPress={onPress}
+        style={[
+          styles.syncView,
+          {flexDirection: 'column'},
+          hasFailed && {backgroundColor: theme.colors.redSemiTransparent},
+        ]}>
+        <View style={{flexDirection: 'row', alignItems: 'center'}}>
+          {isUploadingPhotos ? (
+            <ActivityIndicator size="small" color={color} style={{marginRight: 8}} />
+          ) : (
+            <AntDesign
+              name={hasFailed ? 'exclamationcircleo' : isConnected ? 'picture' : 'disconnect'}
+              size={16}
+              color={color}
+              style={{marginRight: 8}}
+            />
+          )}
+          <View style={{flex: 1}}>
+            <Text type="semibold" size={12} color={color}>
+              {title}
+            </Text>
+            <Text size={11} color={color} maxLines={2}>
+              {subtitle}
+            </Text>
+          </View>
+          {!isUploadingPhotos && isConnected && (
+            <Text color={color} type="semibold" size={12} style={{marginLeft: 8}}>
+              {actionLabel}
+            </Text>
+          )}
+        </View>
+        {isUploadingPhotos && total > 0 && (
           <View style={{height: 4, borderRadius: 2, marginTop: 8, backgroundColor: theme.colors.white, overflow: 'hidden'}}>
             <View style={{height: 4, width: `${(done / total) * 100}%`, backgroundColor: color}} />
           </View>

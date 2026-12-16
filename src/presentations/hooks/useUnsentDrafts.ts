@@ -6,6 +6,8 @@ import {RootStateType} from '@app/domain/states/store'
 export const useUnsentDrafts = () => {
   const drafts = useSelector((state: RootStateType) => [
     {label: 'BPBKS', count: state?.bpbks?.bpbksListTemp?.length || 0},
+    // Saved BPBKS whose photos are still in the background upload queue.
+    {label: 'foto TPH BPBKS', count: state?.bpbks?.photoUploadQueue?.length || 0},
     {label: 'BKM', count: state?.bkm?.bkmListTemp?.length || 0},
     {label: 'BKM Perawatan', count: state?.bkmTakeCare?.bkmTakeCareListTemp?.length || 0},
     {label: 'RKH', count: state?.rkh?.rkhListTemp?.length || 0},
