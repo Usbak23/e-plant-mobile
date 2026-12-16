@@ -133,8 +133,29 @@ export interface IBPBKSResponse {
 
 export type BPBKSSyncStatus = 'pending' | 'syncing' | 'synced' | 'failed'
 
+export type BPBKSPhotoField = 'photoFruitFront' | 'photoFruitBack' | 'photoFruitSide' | 'photoKrani'
+export const BPBKS_PHOTO_FIELDS: BPBKSPhotoField[] = ['photoFruitFront', 'photoFruitBack', 'photoFruitSide', 'photoKrani']
+
+/**
+ * Photos of one saved BPBKS TPH waiting to be uploaded. The BPBKS is already on the server, so the form closes
+ * right away and these upload in the background (they survive an app restart in the persisted store).
+ * rejected: the server refused them (4xx, e.g. the TPH was deleted), so automatic retries skip them.
+ */
+export interface IBPBKSPhotoUpload {
+  bpbksTphId: string
+  photos: Partial<Record<BPBKSPhotoField, {uri: string; type?: string; fileName?: string}>>
+  status: 'pending' | 'uploading' | 'failed'
+  error?: string
+  rejected?: boolean
+  createdAt: number
+}
+
 export interface IBPBKSFormDataCreate {
   tempId?: string
+  // Offline draft sync state. syncRejected: the server refused the draft (4xx), so auto sync skips it.
+  syncStatus?: BPBKSSyncStatus
+  syncError?: string
+  syncRejected?: boolean
   divisionId: string
   date: string
   foremanId: string

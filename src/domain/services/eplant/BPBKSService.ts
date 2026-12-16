@@ -6,6 +6,10 @@ import {AxiosResponse} from 'axios'
 import {IRESTApiResponse} from '../types'
 import {GET, POST} from '../utils/http'
 
+const PHOTO_UPLOAD_TIMEOUT_MS = 90 * 1000
+// TPHs whose photos upload at the same time. More splits a weak field connection until requests time out.
+export const PHOTO_UPLOAD_CONCURRENCY = 2
+
 export default class BKMService extends BaseService {
   private get d() {
     return this.config
@@ -19,6 +23,8 @@ export default class BKMService extends BaseService {
       harvesterId: formData?.harvesterId,
       cutNumber: formData?.cutNumber,
       gardenTonnageId: formData?.gardenTonnageId,
+      // Lets the server recognise a retry of a submission it already saved and return it instead of a duplicate.
+      tempId: formData?.tempId,
       tphs: formData?.tphs?.map((e: IBPBKSFormDataCreate['tphs'][number]) => ({
         tphId: e?.tphId,
         blockId: e?.blockId,
@@ -88,7 +94,29 @@ export default class BKMService extends BaseService {
       const photo = photos[field]
       if (photo) formData.append(field, { uri: photo.uri, type: photo.type || 'image/jpeg', name: photo.fileName || `${field}.jpg` } as any)
     }
-    return POST(`${this.d.eplantDomain}/api/eplant-server/web/v0/bpbks/upload-photos`, formData, { 'Content-Type': 'multipart/form-data' })
+    // Up to 4 photos per request over field networks: the default 15s timeout cuts them off.
+    return POST(
+      `${this.d.eplantDomain}/api/eplant-server/web/v0/bpbks/upload-photos`,
+      formData,
+      { 'Content-Type': 'multipart/form-data' },
+      { timeout: PHOTO_UPLOAD_TIMEOUT_MS },
+    )
+  }
+
+  /**
+   * bpbks/create returns every bpbksTphs of the BPBKS header (shared by several harvesters),
+   * so match the created row by TPH + harvester instead of by array index.
+   */
+  findCreatedTph(createdTphs: any[], tphId?: string, harvesterId?: string, fallbackIndex?: number): any {
+    const rowTphId = (ct: any) => ct?.tph?.id ?? ct?.tphId
+    const rowHarvesterId = (ct: any) => ct?.harvester?.id ?? ct?.harvesterId
+    if (tphId) {
+      const exact = createdTphs.find(ct => rowTphId(ct) === tphId && (!harvesterId || rowHarvesterId(ct) === harvesterId))
+      if (exact) return exact
+      const byTph = createdTphs.find(ct => rowTphId(ct) === tphId)
+      if (byTph) return byTph
+    }
+    return fallbackIndex !== undefined ? createdTphs[fallbackIndex] : undefined
   }
 
   /** uploadPhotos with retries (field networks are flaky). Throws the last error if every attempt fails. */

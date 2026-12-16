@@ -1,11 +1,11 @@
-E-Plantation Production v8.2.2
+E-Plantation Production v8.5.1
 
-Build: #16
+Build: #18
 Environment: Production
 
 Recent changes:
 - Merge branch 'staging' into 'production'
-- Merge branch 'production' into 'staging'
-- [skip ci] bump version 8.2.1
-- Merge branch 'fix/bpbks-photo-upload' into 'staging'
-- fix(bpbks): retry photo uploads and tell the user when they fail
+- [skip ci] bump version 8.5.0
+- fix(bpbks): drop queued photos on logout and when their BPBKS is deleted
+- fix(bpbks): retry every failed photo upload, not just the first two
+- feat(bpbks): show background photo upload progress and warn before logout
