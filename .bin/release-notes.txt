@@ -1,11 +1,11 @@
-E-Plantation Staging v8.5.0
+E-Plantation Production v8.5.1
 
-Build: #39
-Environment: Staging
+Build: #18
+Environment: Production
 
 Recent changes:
+- Merge branch 'staging' into 'production'
+- [skip ci] bump version 8.5.0
 - fix(bpbks): drop queued photos on logout and when their BPBKS is deleted
 - fix(bpbks): retry every failed photo upload, not just the first two
 - feat(bpbks): show background photo upload progress and warn before logout
-- feat(bpbks): close the form as soon as the BPBKS is saved
-- feat(bpbks): upload TPH photos from a persisted background queue
