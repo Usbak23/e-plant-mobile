@@ -93,8 +93,11 @@ android {
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         multiDexEnabled true
-        versionCode 8
-        versionName "5.0.0"
+        versionCode 41
+        versionName "8.5.1"
+        def appEnv = System.getenv("ENV") ?: ""
+        def envPrefix = appEnv ? "-${appEnv}" : ""
+        base.archivesName = "eplant${envPrefix}-v${versionName}(${versionCode})"
     }
     signingConfigs {
         debug {

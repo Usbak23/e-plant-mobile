@@ -1,16 +1,11 @@
-E-Plantation Staging v5.0.0
+E-Plantation Production v8.5.1
 
-Build: #2
-Environment: Staging
+Build: #18
+Environment: Production
 
 Recent changes:
-- Merge production v5.0.0 into staging
-- change branch for release
-- fix(bkm): handle success/error feedback and navigation after form submission
-- feat: add ScreenWrapper component for consistent SafeAreaView handling
-- change email participation
-- fix email participants
-- Merge branch 'development' into 'staging'
-- fix email participants
-- Merge branch 'development' into 'staging'
-- Merge branch 'development' - accept CI version bumps
+- Merge branch 'staging' into 'production'
+- [skip ci] bump version 8.5.0
+- fix(bpbks): drop queued photos on logout and when their BPBKS is deleted
+- fix(bpbks): retry every failed photo upload, not just the first two
+- feat(bpbks): show background photo upload progress and warn before logout

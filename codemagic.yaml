@@ -31,8 +31,9 @@ workflows:
       
       - name: Setup keystore
         script: |
-          echo $CM_KEYSTORE | base64 --decode > /tmp/keystore.keystore
+          echo "$CM_KEYSTORE" | base64 --decode > /tmp/keystore.keystore
           cp /tmp/keystore.keystore android/app/production.keystore
+          ls -lh android/app/production.keystore
       
       - name: Init Android SDK
         script: |
@@ -49,9 +50,12 @@ workflows:
       
       - name: Build Android APK
         script: |
+          APP_VERSION=$(node -p "require('./package.json').version")
+          VERSION_CODE=$(grep "versionCode" android/app/build.gradle | awk '{print $2}')
           cd android
           ./gradlew clean
           ./gradlew assembleRelease
+          find app/build/outputs/apk/release -name "*.apk" -exec mv {} "app/build/outputs/apk/release/eplant-${ENV}-v${APP_VERSION}(${VERSION_CODE}).apk" \;
       
       - name: Generate release notes
         script: |
@@ -122,8 +126,9 @@ workflows:
       
       - name: Setup keystore
         script: |
-          echo $CM_KEYSTORE | base64 --decode > /tmp/keystore.keystore
+          echo "$CM_KEYSTORE" | base64 --decode > /tmp/keystore.keystore
           cp /tmp/keystore.keystore android/app/production.keystore
+          ls -lh android/app/production.keystore
       
       - name: Init Android SDK
         script: |
@@ -136,13 +141,17 @@ workflows:
       
       - name: Bump version
         script: |
-          npx react-native bump-version --type minor
+          chmod +x sag-dev
+          ./sag-dev bump auto
       
       - name: Build Android APK
         script: |
+          APP_VERSION=$(node -p "require('./package.json').version")
+          VERSION_CODE=$(grep "versionCode" android/app/build.gradle | awk '{print $2}')
           cd android
           ./gradlew clean
           ./gradlew assembleRelease
+          find app/build/outputs/apk/release -name "*.apk" -exec mv {} "app/build/outputs/apk/release/eplant-${ENV}-v${APP_VERSION}(${VERSION_CODE}).apk" \;
       
       - name: Generate release notes
         script: |
@@ -178,8 +187,9 @@ workflows:
       email:
         recipients:
           - developer@sahabatagro.co.id
-          - fredy.pm@sahabatagro.co.id
+          - freddy.pm@sahabatagro.co.id
           - sys.analys@sahabatatagro.co.id
+          - cameliazen.qa@gmail.com
         notify:
           success: true
           failure: true
@@ -195,7 +205,7 @@ workflows:
     environment:
       groups:
         - eplant-credentials
-        - google-play-credentials
+        # - google-play-credentials
       vars:
         PACKAGE_NAME: 'com.eplantation.mobile.app'
         ENV: 'prod'
@@ -219,8 +229,9 @@ workflows:
       
       - name: Setup keystore
         script: |
-          echo $CM_KEYSTORE | base64 --decode > /tmp/keystore.keystore
+          echo "$CM_KEYSTORE" | base64 --decode > /tmp/keystore.keystore
           cp /tmp/keystore.keystore android/app/production.keystore
+          ls -lh android/app/production.keystore
       
       - name: Init Android SDK
         script: |
@@ -233,13 +244,19 @@ workflows:
       
       - name: Bump version
         script: |
-          npx react-native bump-version --type major
+          chmod +x sag-dev
+          ./sag-dev bump auto
       
-      - name: Build Android Bundle
+      - name: Build Android APK & Bundle
         script: |
+          APP_VERSION=$(node -p "require('./package.json').version")
+          VERSION_CODE=$(grep "versionCode" android/app/build.gradle | awk '{print $2}')
           cd android
           ./gradlew clean
+          ./gradlew assembleRelease
           ./gradlew bundleRelease
+          find app/build/outputs/apk/release -name "*.apk" -exec mv {} "app/build/outputs/apk/release/eplant-${ENV}-v${APP_VERSION}(${VERSION_CODE}).apk" \;
+          find app/build/outputs/bundle/release -name "*.aab" -exec mv {} "app/build/outputs/bundle/release/eplant-${ENV}-v${APP_VERSION}(${VERSION_CODE}).aab" \;
       
       - name: Generate release notes
         script: |
@@ -285,18 +302,19 @@ workflows:
       - .bin/release-notes.txt
     
     publishing:
-      google_play:
-        credentials: $GOOGLE_PLAY_KEY
-        track: production
-        in_app_update_priority: 3
-        rollout_fraction: 0.999
-        changes_not_sent_for_review: false
-        submit_as_draft: false
+      # Disabled auto release to Google Play Store
+      # google_play:
+      #   credentials: $GOOGLE_PLAY_KEY
+      #   track: production
+      #   in_app_update_priority: 3
+      #   rollout_fraction: 0.999
+      #   changes_not_sent_for_review: false
+      #   submit_as_draft: false
       email:
         recipients:
           - developer@sahabatagro.co.id
-          - fredy.pm@sahabatagro.co.id
-          - sys.analys@sahabatatagro.co.id
+          - freddy.pm@sahabatagro.co.id
+          - sys.analys@sahabatagro.co.id
         notify:
           success: true
           failure: true

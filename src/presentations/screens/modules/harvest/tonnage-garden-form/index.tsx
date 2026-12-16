@@ -27,6 +27,8 @@ import { useBlockOptionsByOrganization } from '@app/domain/states/block/hooks'
 import { showErrorToast, showSuccessToast } from '@app/presentations/_shared-components/Toast'
 import { useNavigation, useRoute } from '@react-navigation/native'
 import { dateFormatter } from '@app/presentations/utils/dateFormatter'
+import System from '@app/domain/services/System'
+import moment from 'moment'
 
 interface IBlockForm {
   blockId: string
@@ -43,8 +45,14 @@ const TonnageGardenForm = () => {
   const route: any = useRoute()
   const navigation: any = useNavigation()
   const resolver = useYupValidationResolver(schema.tonnageGardenFormValidationSchema)
+  const draftResolver = useYupValidationResolver(schema.tonnageGardenDraftValidationSchema)
   const item = route?.params?.item
   const isEdit = Boolean(item)
+  const isDraft = isEdit && item?.status === 'draft'
+  // Draft from an earlier day (truck stayed overnight): the tonnage gets the weighing date (today)
+  const today = moment().format('YYYY-MM-DD')
+  const draftOriginalDate = isDraft ? dateFormatter(item?.date) : ''
+  const isCarriedOverDraft = Boolean(draftOriginalDate && draftOriginalDate < today)
 
   const constructDefaultBlocks = (currentBlocks?: ITonnageGardenBlok[]) => {
     if (currentBlocks && Array.isArray(currentBlocks)) {
@@ -73,11 +81,11 @@ const TonnageGardenForm = () => {
     setError,
     formState: { errors },
   } = useForm({
-    resolver,
+    resolver: isEdit && !isDraft ? resolver : draftResolver,
     mode: 'onChange',
     defaultValues: {
       poNumber: isEdit ? item?.poNumber : '',
-      date: isEdit ? dateFormatter(item?.date) : '',
+      date: isCarriedOverDraft ? today : isEdit ? dateFormatter(item?.date) : '',
       organizationId: isEdit ? item?.organization?.id : '',
       driver: isEdit ? item?.driver : '',
       itemId: isEdit ? item?.item?.id : '',
@@ -149,45 +157,98 @@ const TonnageGardenForm = () => {
 
   useEffect(() => {
     const data = formStatus?.data?.data
-    if (data?.status == 'success') {
+    if (data?.status == 'success' || formStatus?.data?.status === 200) {
       showSuccessToast('Berhasil disimpan')
       setTimeout(() => {
         navigation.goBack()
       }, 200)
     }
-  }, [formStatus?.data?.data])
+  }, [formStatus?.data])
 
   useEffect(() => {
     if (isEdit && tonnageGardenDetail?.data?.id === item.id) {
       reset({
         poNumber: tonnageGardenDetail?.data?.poNumber,
-        date: tonnageGardenDetail?.data?.date,
+        date: isCarriedOverDraft ? today : tonnageGardenDetail?.data?.date,
         organizationId: tonnageGardenDetail?.data?.organization?.id,
         driver: tonnageGardenDetail?.data?.driver,
         itemId: tonnageGardenDetail?.data?.item?.id,
         grossWeight: tonnageGardenDetail?.data?.grossWeight.toString(),
         tareWeight: tonnageGardenDetail?.data?.tareWeight?.toString(),
         netto: tonnageGardenDetail?.data?.netto?.toString(),
-        gardenTonnageBlocks: constructDefaultBlocks(tonnageGardenDetail?.data?.gardenTonnageBlocks),
+        gardenTonnageBlocks: isDraft ? [defaultBlockForm] : constructDefaultBlocks(tonnageGardenDetail?.data?.gardenTonnageBlocks),
       })
+
+      if (isDraft) {
+        // Sum janjang per block from every SPB Local loaded onto this truck (possibly across several days)
+        System.instance.spbLocalService.list({ gardenTonnageId: item.id, limit: 9999 }).then((res: any) => {
+          const spbLocals = res?.data?.response?.docs || []
+          const blockMap: Record<string, number> = {}
+          for (const spb of spbLocals) {
+            for (const spbItem of spb.items || []) {
+              const blockId = spbItem.block?.id || spbItem.blockId
+              if (!blockId) continue
+              blockMap[blockId] = (blockMap[blockId] || 0) + (Number(spbItem.janjang) || 0)
+            }
+          }
+          const blocks = Object.entries(blockMap).map(([blockId, totalJanjang]) => ({
+            blockId,
+            totalJanjang: totalJanjang.toString(),
+          }))
+          if (blocks.length > 0) {
+            setValue('gardenTonnageBlocks', blocks)
+          }
+        }).catch(() => {})
+      }
     }
   }, [tonnageGardenDetail?.data])
 
-  const onSubmit = (form: ITonnageGardenFormData) => {
-    if (isEdit) {
-      form.id = item.id
-      form.netto = form.grossWeight - form.tareWeight
-      form.janjang = form.gardenTonnageBlocks?.reduce((acc, obj) => (acc + parseInt(obj.totalJanjang.toString() || '0')), 0) || 0
-      const bjr = form.netto / form.janjang
-      form.bjr = !bjr || isNaN(bjr) || !isFinite(bjr) ? 0 : bjr
-      dispatch(actions.updateTonnageGarden.request({ loading: true, data: form }))
-      return
-    }
-    form.netto = form.grossWeight - form.tareWeight
+  // Blocks for a draft are loaded from its SPB Local inside the tonnageGardenDetail useEffect above
+
+  const buildForm = (form: ITonnageGardenFormData) => {
+    const gross = parseFloat(form.grossWeight as any) || 0
+    const tare = parseFloat(form.tareWeight as any) || 0
+    form.grossWeight = gross
+    form.tareWeight = tare
+    form.netto = gross - tare
     form.janjang = form.gardenTonnageBlocks?.reduce((acc, obj) => (acc + parseInt(obj.totalJanjang.toString() || '0')), 0) || 0
     const bjr = form.netto / form.janjang
     form.bjr = !bjr || isNaN(bjr) || !isFinite(bjr) ? 0 : bjr
+    return form
+  }
+
+  const onSubmit = async (form: ITonnageGardenFormData) => {
+    if (!isEdit) {
+      try {
+        await schema.tonnageGardenFormValidationSchema.validate(form, { abortEarly: false })
+      } catch (err: any) {
+        showErrorToast(err.errors?.[0] || 'Validasi gagal')
+        return
+      }
+    }
+    form = buildForm(form)
+    form.status = 'submitted'
+    if (isEdit) {
+      form.id = item.id
+      dispatch(actions.updateTonnageGarden.request({ loading: true, data: form }))
+      return
+    }
     dispatch(actions.createTonnageGarden.request({ loading: true, data: form }))
+  }
+
+  const onSaveDraft = async () => {
+    const form = getValues() as ITonnageGardenFormData
+    const built = buildForm({ ...form })
+    built.status = 'draft'
+    built.gardenTonnageBlocks = []
+    if (isEdit) {
+      built.id = item.id
+      dispatch(actions.updateTonnageGarden.request({ loading: true, data: built }))
+    } else {
+      dispatch(actions.createTonnageGarden.request({ loading: true, data: built }))
+    }
+    showSuccessToast('Draft berhasil disimpan')
+    navigation.goBack()
   }
   return (
     <SafeAreaView style={styles.root}>
@@ -223,6 +284,11 @@ const TonnageGardenForm = () => {
                 })
               }}
             />
+            {isCarriedOverDraft && (
+              <Text size={11} color={theme.colors.textThinBlack}>
+                {`Draft dibuat ${moment(draftOriginalDate).format('DD MMM YYYY')}; tanggal diisi tanggal penimbangan.`}
+              </Text>
+            )}
           </View>
         </View>
 
@@ -365,8 +431,15 @@ const TonnageGardenForm = () => {
           />
         ))}
 
-        <Button style={{ marginVertical: 16 }} onPress={handleSubmit(onSubmit)}>
-          <Text color="white">{isEdit ? 'Ubah Tonase Kebun' : 'Simpan Tonase Kebun'}</Text>
+        {!isEdit && (
+          <Button
+            style={{ marginTop: 8, marginBottom: 4, backgroundColor: theme.colors.light2 }}
+            onPress={onSaveDraft}>
+            <Text color={theme.colors.accent}>Simpan Draft</Text>
+          </Button>
+        )}
+        <Button style={{ marginVertical: 8 }} onPress={handleSubmit(onSubmit)}>
+          <Text color="white">{isDraft ? 'Lengkapi & Simpan' : isEdit ? 'Ubah Tonase Kebun' : 'Simpan Tonase Kebun'}</Text>
         </Button>
       </ScrollView>
     </SafeAreaView>

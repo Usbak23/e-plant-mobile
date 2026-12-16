@@ -54,6 +54,7 @@ export interface Bpbks {
   id: string
   date: Date
   totalLength: number
+  totalReadyToSend?: number
   division: Division
   foreman: Foreman
 }
@@ -118,6 +119,8 @@ export interface Doc {
   rottenFruitChecked: number
   longHandleChecked: number
   looseChecked: number
+  abnormalFruitChecked?: number
+  sunburnFruitChecked?: number
   harvester: Harvester
   tph: Tph
   bpbks: Bpbks
@@ -128,13 +131,37 @@ export interface IBPBKSResponse {
   docs: Doc[]
 }
 
+export type BPBKSSyncStatus = 'pending' | 'syncing' | 'synced' | 'failed'
+
+export type BPBKSPhotoField = 'photoFruitFront' | 'photoFruitBack' | 'photoFruitSide' | 'photoKrani'
+export const BPBKS_PHOTO_FIELDS: BPBKSPhotoField[] = ['photoFruitFront', 'photoFruitBack', 'photoFruitSide', 'photoKrani']
+
+/**
+ * Photos of one saved BPBKS TPH waiting to be uploaded. The BPBKS is already on the server, so the form closes
+ * right away and these upload in the background (they survive an app restart in the persisted store).
+ * rejected: the server refused them (4xx, e.g. the TPH was deleted), so automatic retries skip them.
+ */
+export interface IBPBKSPhotoUpload {
+  bpbksTphId: string
+  photos: Partial<Record<BPBKSPhotoField, {uri: string; type?: string; fileName?: string}>>
+  status: 'pending' | 'uploading' | 'failed'
+  error?: string
+  rejected?: boolean
+  createdAt: number
+}
+
 export interface IBPBKSFormDataCreate {
   tempId?: string
+  // Offline draft sync state. syncRejected: the server refused the draft (4xx), so auto sync skips it.
+  syncStatus?: BPBKSSyncStatus
+  syncError?: string
+  syncRejected?: boolean
   divisionId: string
   date: string
   foremanId: string
   harvesterId: string
   cutNumber: number | string
+  gardenTonnageId?: string
   tphs: {
     cutNumber: number | string
     tphId: string
@@ -146,6 +173,8 @@ export interface IBPBKSFormDataCreate {
     rottenFruitChecked: number
     longHandleChecked: number
     looseChecked: number
+    abnormalFruitChecked?: number
+    sunburnFruitChecked?: number
     plantingYear: string
   }[]
 }
@@ -164,4 +193,6 @@ export interface IBPBKSFormDataUpdate {
   rottenFruitChecked: number
   longHandleChecked: number
   looseChecked: number
+  abnormalFruitChecked?: number
+  sunburnFruitChecked?: number
 }

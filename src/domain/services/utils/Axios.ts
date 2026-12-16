@@ -31,13 +31,19 @@ const Axios = axios.create()
 
 Axios.interceptors.request.use(async config => {
   const token = await getToken()
-  Object.assign(config, {
-    timeout: 1000 * 15,
-    headers: {
-      ...config.headers,
-      Authorization: token,
-    },
-  })
+  // 15s default; requests that need longer (e.g. photo uploads) pass their own timeout.
+  config.timeout = config.timeout || 1000 * 15
+  config.headers = config.headers ?? {}
+  config.headers['Authorization'] = token
+
+  // React Native: the native networking layer (OkHttp) builds the multipart body and boundary
+  // itself, but it requires a multipart/* Content-Type. Without one, axios defaults POST to
+  // application/x-www-form-urlencoded and OkHttp throws
+  // "multipart != application/x-www-form-urlencoded", so the request is never sent.
+  if (config.data instanceof FormData) {
+    config.headers['Content-Type'] = 'multipart/form-data'
+  }
+
   return config
 })
 

@@ -18,6 +18,18 @@ export interface ITonnageGardenFormData {
   //phase 3
   janjang?: number
   bjr?: number
+  status?: 'draft' | 'submitted'
+}
+
+export interface ITonnageGardenDraftOption {
+  id: string
+  item: {
+    id: string
+    name: string
+    serialNumber: string
+  }
+  date: string
+  poNumber: string
 }
 
 export interface ITonnageGardenBlockFormData {
@@ -63,6 +75,7 @@ export interface ITonnageGardenRow {
   grossWeight: number
   tareWeight: number
   netto: number
+  status?: 'draft' | 'submitted'
 }
 
 export interface ITonnageGardenBlok {

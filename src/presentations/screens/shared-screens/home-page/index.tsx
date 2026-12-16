@@ -1,7 +1,8 @@
 import { theme } from '@app/presentations/utils/styles'
+import moment from 'moment'
 import { Menu, Text } from '@app/presentations/_shared-components'
 import React, { useEffect, useState } from 'react'
-import { Image, ScrollView, StatusBar, StyleSheet, View, TouchableOpacity, Dimensions } from 'react-native'
+import { Image, ScrollView, StatusBar, StyleSheet, View, TouchableOpacity, RefreshControl, useWindowDimensions } from 'react-native'
 import { Menus } from './menu-list'
 import MenuWrapper from '@app/presentations/_shared-components/Menu/wrapper'
 import { SafeAreaView } from 'react-native-safe-area-context'
@@ -11,6 +12,7 @@ import {
   useIsAllowedToSeeFieldReport
 } from '@app/domain/states/user/hooks'
 import { useDispatch, useSelector } from 'react-redux'
+import { useNetInfo } from '@react-native-community/netinfo'
 import { useIsFocused, useNavigation } from '@react-navigation/native'
 import { ROLE_ACCESS_SLUG } from '@app/models/eplant/Role'
 import Routes from '@app/presentations/navigation/Routes'
@@ -18,8 +20,18 @@ import { actions, RootStateType } from '@app/domain/states/store'
 import { database } from '@root/index'
 import { ITPHRowAll } from '@app/models/eplant/TPH'
 
-const window = Dimensions.get('window')
-const screen = Dimensions.get('screen')
+const NetworkDot = ({ isConnected }: { isConnected: boolean }) => (
+  <View style={{ flexDirection: 'row', alignItems: 'center', marginRight: 10 }}>
+    <View style={{
+      width: 8,
+      height: 8,
+      borderRadius: 4,
+      backgroundColor: isConnected ? '#4CD964' : '#FF3B30',
+      marginRight: 4,
+    }} />
+    <Text size={11} color="white">{isConnected ? 'Online' : 'Offline'}</Text>
+  </View>
+)
 
 const HomePage = () => {
   const db = database
@@ -32,20 +44,48 @@ const HomePage = () => {
   const currentUser = useCurrentUserInfo()
   const dispatch = useDispatch()
   const isFocused = useIsFocused() // using is focused because we need latest data on BE
-  const [dimensions, setDimensions] = useState({ window, screen })
+  const { width, height } = useWindowDimensions()
+  const isWide = width >= 600 || width > height
+  const columns = isWide ? 4 : 2
+  const [refreshing, setRefreshing] = useState(false)
 
   const { tphAll } = useSelector((state: RootStateType) => state?.tph)
+  const netInfo = useNetInfo()
+  const isConnected = netInfo.isConnected && netInfo.isInternetReachable !== false
 
-  useEffect(() => {
-    const subscription = Dimensions.addEventListener('change', ({ window, screen }) => {
-      setDimensions({ window, screen })
+  const prefetchHarvestData = () => {
+    const today = moment().format('YYYY-MM-DD')
+    const month = moment().format('M')
+    const year = moment().format('YYYY')
+    const divisions = currentUser?.userDivisions || []
+
+    const seenOrgs = new Set()
+    divisions.forEach((ud: any) => {
+      const divisionId = ud.division?.id
+      const orgId = ud.division?.organization?.id
+      if (divisionId) {
+        dispatch(actions.monitoringTph.getMonitoringTphList.request({
+          loading: false,
+          data: {divisionId, month, year, limit: 9999, page: 0},
+        }))
+      }
+      if (orgId && !seenOrgs.has(orgId)) {
+        seenOrgs.add(orgId)
+        dispatch(actions.getDraftOptions.request({loading: false, data: {organizationId: orgId, date: today}}))
+      }
     })
-    return () => subscription?.remove()
-  })
+  }
+
+  const onRefresh = () => {
+    setRefreshing(true)
+    dispatch(actions.fetchAllDataForOfflineMode())
+    prefetchHarvestData()
+    setTimeout(() => setRefreshing(false), 1500)
+  }
 
   const constructMenus = () => {
-    const temps = []
-    let x = []
+    const temps: any[] = []
+    let x: any[] = []
     Menus.forEach((menu, index) => {
       if (menu.slug == ROLE_ACCESS_SLUG.SEE_ABSENSI || menu.slug == ROLE_ACCESS_SLUG.SEE_WAREHOUSE_MANAGEMENT) {
         if (menu.slug == ROLE_ACCESS_SLUG.SEE_ABSENSI && isAllowedToSeeAbsensi) {
@@ -57,12 +97,12 @@ const HomePage = () => {
         x.push(menu)
       }
 
-      if (dimensions.window.height > dimensions.window.width ? x.length == 2 : x.length == 4) {
+      if (x.length === columns) {
         temps.push(x)
         x = []
       }
 
-      if (index == Menus.length - 1) {
+      if (index === Menus.length - 1 && x.length > 0) {
         temps.push(x)
         x = []
       }
@@ -147,20 +187,23 @@ const HomePage = () => {
 
   }, [])
 
+
   useEffect(() => {
     if (isFocused) {
       dispatch(actions.fetchAllDataForOfflineMode())
+      prefetchHarvestData()
     }
   }, [isFocused])
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.backgroundDark }}>
-      <ScrollView style={{ backgroundColor: 'white', marginBottom: -100 }} showsVerticalScrollIndicator={false}>
+      <ScrollView style={{ backgroundColor: 'white', marginBottom: -100 }} showsVerticalScrollIndicator={false} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[theme.colors.backgroundDark]} tintColor={theme.colors.backgroundDark} />}>
         <StatusBar animated={true} backgroundColor={theme.colors.backgroundDark} barStyle="light-content" />
         <View style={styles.headerBg}>
           <View style={styles.headerView}>
             <HeaderLeft />
             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+              <NetworkDot isConnected={isConnected} />
               <ProfilePicView />
             </View>
           </View>
