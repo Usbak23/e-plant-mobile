@@ -49,12 +49,14 @@ export const updateBPBKSPhotoUpload = createAction(c.UPDATE_BPBKS_PHOTO_UPLOAD)<
   Pick<IBPBKSPhotoUpload, 'bpbksTphId' | 'status' | 'error' | 'rejected'>
 >()
 export const removeBPBKSPhotoUpload = createAction(c.REMOVE_BPBKS_PHOTO_UPLOAD)<{bpbksTphIds: string[]}>()
-// retryFailed: also take uploads that failed before (back online, app start, user tap). retryRejected: also the
-// ones the server refused (only when the user asks for it).
+// retryFailed: put uploads that failed back in the queue first (back online, app start, user tap). retryRejected:
+// also the ones the server refused (only when the user asks for it).
 export const processBPBKSPhotoQueue = createAction(
   c.PROCESS_BPBKS_PHOTO_QUEUE,
   (payload?: {retryFailed?: boolean; retryRejected?: boolean}) => payload,
 )()
+// After a restart nothing is uploading, so an 'uploading' status saved by the closed app goes back to pending.
+export const resetStaleBPBKSPhotoUploads = createAction(c.RESET_STALE_BPBKS_PHOTO_UPLOADS)()
 
 export const clearFormBPBKSStatus = createAction(c.CREATE_OR_EDIT_BPBKS_CLEAR, clearAction)()
 export const clearDeleteBPBKSStatus = createAction(c.DELETE_BPBKS_CLEAR, clearAction)()

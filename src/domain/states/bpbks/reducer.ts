@@ -157,6 +157,30 @@ const bkmReducer = createReducer<IRSBPBKS, ActionsType>(DEFAULT_STATE as IRSBPBK
       ),
     }
   })
+  .handleType(actions.processBPBKSPhotoQueue, (state: IRSBPBKS, action: any) => {
+    const {retryFailed, retryRejected} = action.payload || {}
+    if (!retryFailed && !retryRejected) {
+      return state
+    }
+    // Reset every failed upload here, not only the ones picked now: the uploader takes two at a time and its
+    // follow-up runs skip failed entries, so the rest would otherwise stay failed.
+    return {
+      ...state,
+      photoUploadQueue: state.photoUploadQueue?.map(item =>
+        item.status === 'failed' && (item.rejected ? retryRejected : retryFailed)
+          ? {...item, status: 'pending', error: undefined, rejected: false}
+          : item,
+      ),
+    }
+  })
+  .handleType(actions.resetStaleBPBKSPhotoUploads, (state: IRSBPBKS) => {
+    return {
+      ...state,
+      photoUploadQueue: state.photoUploadQueue?.map(item =>
+        item.status === 'uploading' ? {...item, status: 'pending'} : item,
+      ),
+    }
+  })
   .handleType(actions.removeBPBKSPhotoUpload, (state: IRSBPBKS, action: any) => {
     const ids = new Set<string>(action.payload?.bpbksTphIds || [])
     return {

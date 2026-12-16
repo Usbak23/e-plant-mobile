@@ -177,9 +177,9 @@ const createBPBKS: StreamType = (action$, state$, api) => {
 // from a run the app was closed in must not block the item after a restart.
 const inFlightPhotoUploads = new Set<string>()
 
-// The server refused the photos (bad file, TPH deleted...): retrying on its own will not help.
-const isRejectedPhotoUpload = (status?: number) =>
-  Boolean(status && status >= 400 && status < 500 && ![401, 403, 408, 429].includes(status))
+// The server refused the photos for good (invalid file, TPH deleted, too large): retrying on its own will not help.
+// Other errors, including other 4xx such as an expired session, are retried on the next start, reconnect or tap.
+const isRejectedPhotoUpload = (status?: number) => [400, 404, 413, 415, 422].includes(status as number)
 
 const uploadQueuedPhotos = (item: IBPBKSPhotoUpload, api: any) =>
   concat(
@@ -224,45 +224,49 @@ const uploadQueuedPhotos = (item: IBPBKSPhotoUpload, api: any) =>
 
 /**
  * Uploads queued BPBKS photos in the background, PHOTO_UPLOAD_CONCURRENCY TPHs at a time, oldest first. Runs when
- * photos are queued, when an upload finishes, when the app starts or comes back online, and when the user taps
- * the banner. Failed uploads wait for one of the last three so a dead connection does not spin.
+ * photos are queued and when an upload finishes. Failed uploads are skipped here so a dead connection does not
+ * spin; processBPBKSPhotoQueue({retryFailed}) puts them back as pending (see the reducer and retryPhotoQueue).
  */
 const processPhotoQueue: StreamType = (action$, state$, api) => {
   return action$.pipe(
-    filter(
-      (action: any) =>
-        isActionOf([actions.enqueueBPBKSPhotos, actions.processBPBKSPhotoQueue])(action) ||
-        (action.type === 'persist/REHYDRATE' && action.key === 'bpbks') ||
-        action.type === '@@network-connectivity/CONNECTION_CHANGE',
-    ),
-    mergeMap((action: any) => {
+    filter(isActionOf([actions.enqueueBPBKSPhotos, actions.processBPBKSPhotoQueue])),
+    mergeMap(() => {
       if (!state$?.value?.network?.isConnected) {
         return EMPTY
       }
-      // New photos and a finished upload only take what has not failed yet; app start and back online retry all.
-      let retryFailed = !isActionOf(actions.enqueueBPBKSPhotos)(action)
-      let retryRejected = false
-      if (isActionOf(actions.processBPBKSPhotoQueue)(action)) {
-        retryFailed = Boolean(action.payload?.retryFailed)
-        retryRejected = Boolean(action.payload?.retryRejected)
-      }
-
       const free = PHOTO_UPLOAD_CONCURRENCY - inFlightPhotoUploads.size
       if (free <= 0) {
         return EMPTY
       }
       const queue: IBPBKSPhotoUpload[] = state$?.value?.bpbks?.photoUploadQueue || []
       const next = queue
-        .filter(
-          item =>
-            !inFlightPhotoUploads.has(item.bpbksTphId) &&
-            (retryRejected || !item.rejected) &&
-            (retryFailed || item.status !== 'failed'),
-        )
+        .filter(item => !inFlightPhotoUploads.has(item.bpbksTphId) && item.status !== 'failed')
         .slice(0, free)
       // Claim them now: another trigger in the same tick must not pick the same TPH.
       next.forEach(item => inFlightPhotoUploads.add(item.bpbksTphId))
       return from(next).pipe(mergeMap(item => uploadQueuedPhotos(item, api)))
+    }),
+  )
+}
+
+/** App start and back online: give failed photo uploads another chance (refused ones wait for the user). */
+const retryPhotoQueue: StreamType = (action$, state$) => {
+  return action$.pipe(
+    filter(
+      (action: any) =>
+        (action.type === 'persist/REHYDRATE' && action.key === 'bpbks') ||
+        action.type === '@@network-connectivity/CONNECTION_CHANGE',
+    ),
+    mergeMap((action: any) => {
+      const result: any[] = []
+      if (action.type === 'persist/REHYDRATE') {
+        result.push(actions.resetStaleBPBKSPhotoUploads())
+      }
+      const hasQueue = (state$?.value?.bpbks?.photoUploadQueue || []).length > 0
+      if (state$?.value?.network?.isConnected && hasQueue) {
+        result.push(actions.processBPBKSPhotoQueue({retryFailed: true}))
+      }
+      return result
     }),
   )
 }
@@ -351,4 +355,5 @@ export default [
   clearBpbksDraft,
   autoSyncOnOnline,
   processPhotoQueue,
+  retryPhotoQueue,
 ]
