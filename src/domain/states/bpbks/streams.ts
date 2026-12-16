@@ -6,6 +6,8 @@ import {StreamType} from '@app/domain/states/types'
 import {IBPBKSFormDataCreate, IBPBKSFormDataUpdate} from '@app/models/eplant/BPBKS'
 import uuid from 'react-native-uuid'
 import RNFS from 'react-native-fs'
+import {PHOTO_UPLOAD_CONCURRENCY} from '@app/domain/services/eplant/BPBKSService'
+import {mapWithConcurrency} from '@app/domain/services/utils/concurrency'
 
 const autoSyncOnOnline: StreamType = (action$, state$) => {
   return action$.pipe(
@@ -105,8 +107,9 @@ const createBPBKS: StreamType = (action$, state$, api) => {
           const createdTphs = data?.data?.response?.tphs || []
           const tphForms = action.payload.data?.tphs || []
 
-          // Upload photos for each TPH after successful create
-          const uploadPromises = tphForms.map(async (tph: any, i: number) => {
+          // Upload photos for each TPH after successful create, two TPHs at a time (all at once timed out on
+          // weak connections with many TPHs)
+          const uploadAll = mapWithConcurrency(tphForms, PHOTO_UPLOAD_CONCURRENCY, async (tph: any, i: number) => {
             const createdTph = api.bpbksService.findCreatedTph(createdTphs, tph.tphId, action.payload.data?.harvesterId, i)
             if (!createdTph?.id) return
             
@@ -151,7 +154,7 @@ const createBPBKS: StreamType = (action$, state$, api) => {
             }
           })
 
-          return from(Promise.all(uploadPromises)).pipe(
+          return from(uploadAll).pipe(
             concatMap(() => {
               const result: any[] = [
                 actions.createBPBKS.success({loading: false, data}),

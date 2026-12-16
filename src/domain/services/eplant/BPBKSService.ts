@@ -7,6 +7,8 @@ import {IRESTApiResponse} from '../types'
 import {GET, POST} from '../utils/http'
 
 const PHOTO_UPLOAD_TIMEOUT_MS = 90 * 1000
+// TPHs whose photos upload at the same time. More splits a weak field connection until requests time out.
+export const PHOTO_UPLOAD_CONCURRENCY = 2
 
 export default class BKMService extends BaseService {
   private get d() {

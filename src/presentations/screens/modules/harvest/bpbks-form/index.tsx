@@ -24,6 +24,8 @@ import { checkIfDuplicateExists } from '@app/presentations/utils/check'
 import IOption from '@app/models/commons/IOption'
 import { useBPBKSLists } from '@app/domain/states/bpbks/hooks'
 import System from '@app/domain/services/System'
+import {PHOTO_UPLOAD_CONCURRENCY} from '@app/domain/services/eplant/BPBKSService'
+import {mapWithConcurrency} from '@app/domain/services/utils/concurrency'
 import Routes from '@app/presentations/navigation/Routes'
 import NetInfo from '@react-native-community/netinfo'
 import RNFS from 'react-native-fs'
@@ -407,11 +409,10 @@ const BPBKSForm = () => {
       const res: any = await System.instance.bpbksService.createBPBKS(requestBodyCreate)
       const createdTphs = res?.data?.response?.tphs || []
       
-      // Upload photos untuk setiap TPH
+      // Upload photos untuk setiap TPH, two TPHs at a time
       let failedPhotoUploads = 0
       let lastPhotoError = ''
-      for (let i = 0; i < tphForm.length; i++) {
-        const tph = tphForm[i] as any
+      await mapWithConcurrency(tphForm as any[], PHOTO_UPLOAD_CONCURRENCY, async (tph: any, i: number) => {
         const createdTph = System.instance.bpbksService.findCreatedTph(createdTphs, tph.tphId, selectedUser, i)
         if (createdTph?.id && (tph.photoFruitFront || tph.photoFruitBack || tph.photoFruitSide || tph.photoKrani)) {
           try {
@@ -427,7 +428,7 @@ const BPBKSForm = () => {
             console.error('Failed to upload photo:', photoError?.response?.status, photoError?.message)
           }
         }
-      }
+      })
       
       // Refresh list BPBKS setelah create berhasil
       dispatch(actions.getBPBKSAll.request({
