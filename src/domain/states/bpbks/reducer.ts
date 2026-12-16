@@ -1,4 +1,4 @@
-import {createReducer} from 'typesafe-actions'
+import {createReducer, isActionOf} from 'typesafe-actions'
 import * as actions from '@app/domain/states/bpbks/actions'
 import {ActionsType} from '@app/domain/states/store'
 import {IEffectAction, IEffectPayload} from '@app/domain/states/types'
@@ -132,10 +132,11 @@ const bkmReducer = createReducer<IRSBPBKS, ActionsType>(DEFAULT_STATE as IRSBPBK
   .handleType(
     [actions.clearBpbksDraft.request, actions.clearBpbksDraft.success, actions.clearBpbksDraft.failure],
     (state: IRSBPBKS, action: any) => {
-      const payload = (action as IEffectAction).payload
       return {
         ...state,
         bpbksListTemp: [],
+        // Logout: queued photos go too (the stream deletes their files on request, then clears them here).
+        photoUploadQueue: isActionOf(actions.clearBpbksDraft.success)(action) ? [] : state.photoUploadQueue,
       }
     },
   )

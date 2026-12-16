@@ -314,7 +314,18 @@ const deleteBPBKS: StreamType = (action$, state$, api) => {
         //@ts-ignore
         // The list screen clears the status after handling it. Clearing here, right after success/failure,
         // gets batched into one render, so the screen never sees the result and does not refresh.
-        concatMap(data => [actions.deleteBPBKS.success({loading: false, data})]),
+        concatMap(data => {
+          // Photos still queued for this TPH would only get a 404 now: drop them with their files.
+          const tphId = action.payload.data?.id as string
+          const queued = (state$?.value?.bpbks?.photoUploadQueue || []).filter(
+            (item: IBPBKSPhotoUpload) => item.bpbksTphId === tphId,
+          )
+          queued.forEach((item: IBPBKSPhotoUpload) => Object.values(item.photos).forEach(photo => deletePhotoFile(photo)))
+          return [
+            ...(queued.length > 0 ? [actions.removeBPBKSPhotoUpload({bpbksTphIds: [tphId]})] : []),
+            actions.deleteBPBKS.success({loading: false, data: data as any}),
+          ]
+        }),
         catchError(error => of(actions.deleteBPBKS.failure({loading: false, error}))),
       )
     }),
@@ -341,6 +352,9 @@ const clearBpbksDraft: StreamType = (action$, state$) => {
   return action$.pipe(
     filter(isActionOf(actions.clearBpbksDraft.request)),
     switchMap(() => {
+      // Logout: the queued photos are dropped (the user was warned), so remove their files too.
+      const queue: IBPBKSPhotoUpload[] = state$?.value?.bpbks?.photoUploadQueue || []
+      queue.forEach(item => Object.values(item.photos).forEach(photo => deletePhotoFile(photo)))
       return of(actions.clearBpbksDraft.success({loading: false, data: []}))
     }),
   )
