@@ -1,13 +1,18 @@
-import {map, catchError, filter, switchMap, concatMap, finalize} from 'rxjs/operators'
-import {from, of, EMPTY} from 'rxjs'
+import {map, catchError, filter, switchMap, concatMap, finalize, mergeMap} from 'rxjs/operators'
+import {from, of, EMPTY, concat, defer} from 'rxjs'
 import {isActionOf} from 'typesafe-actions'
 import * as actions from '@app/domain/states/bpbks/actions'
 import {StreamType} from '@app/domain/states/types'
-import {IBPBKSFormDataCreate, IBPBKSFormDataUpdate} from '@app/models/eplant/BPBKS'
+import {
+  BPBKS_PHOTO_FIELDS,
+  IBPBKSFormDataCreate,
+  IBPBKSFormDataUpdate,
+  IBPBKSPhotoUpload,
+} from '@app/models/eplant/BPBKS'
 import uuid from 'react-native-uuid'
-import RNFS from 'react-native-fs'
 import {PHOTO_UPLOAD_CONCURRENCY} from '@app/domain/services/eplant/BPBKSService'
-import {mapWithConcurrency} from '@app/domain/services/utils/concurrency'
+import {deletePhotoFile, photoFileExists} from '@app/domain/services/utils/photoFiles'
+import {buildBPBKSPhotoUploads} from './photo-queue'
 
 const autoSyncOnOnline: StreamType = (action$, state$) => {
   return action$.pipe(
@@ -107,55 +112,12 @@ const createBPBKS: StreamType = (action$, state$, api) => {
           const createdTphs = data?.data?.response?.tphs || []
           const tphForms = action.payload.data?.tphs || []
 
-          // Upload photos for each TPH after successful create, two TPHs at a time (all at once timed out on
-          // weak connections with many TPHs)
-          const uploadAll = mapWithConcurrency(tphForms, PHOTO_UPLOAD_CONCURRENCY, async (tph: any, i: number) => {
-            const createdTph = api.bpbksService.findCreatedTph(createdTphs, tph.tphId, action.payload.data?.harvesterId, i)
-            if (!createdTph?.id) return
-            
-            const photoFields = ['photoFruitFront', 'photoFruitBack', 'photoFruitSide', 'photoKrani'] as const
-            const hasPhoto = photoFields.some(field => tph[field]?.uri)
-            if (!hasPhoto) return
-
-            // Validasi dan prepare foto dengan metadata lengkap
-            const photos: any = {}
-            for (const field of photoFields) {
-              const photo = tph[field]
-              if (photo?.uri) {
-                try {
-                  // Normalize URI: hapus prefix file:// agar RNFS.exists bisa baca path
-                  const normalizedPath = photo.uri.startsWith('file://')
-                    ? photo.uri.slice(7)
-                    : photo.uri
-                  const exists = await RNFS.exists(normalizedPath)
-                  if (exists) {
-                    photos[field] = {
-                      uri: photo.uri,
-                      type: photo.type || 'image/jpeg',
-                      fileName: photo.fileName || `${field}_${Date.now()}.jpg`,
-                    }
-                  } else {
-                    console.warn(`Photo ${field} not found: ${photo.uri}`)
-                  }
-                } catch (e) {
-                  console.warn(`Error validating photo ${field}:`, e)
-                }
-              }
-            }
-
-            // Upload jika ada foto yang valid
-            if (Object.keys(photos).length > 0) {
-              try {
-                await api.bpbksService.uploadPhotosWithRetry(createdTph.id, photos)
-                console.log(`✅ Photos uploaded for TPH ${createdTph.id}`)
-              } catch (e: any) {
-                console.error(`❌ Photo upload failed for TPH ${createdTph.id}:`, e?.response?.status, e?.message)
-              }
-            }
-          })
-
-          return from(uploadAll).pipe(
-            concatMap(() => {
+          // The BPBKS is saved: queue its photos for the background uploader instead of making the next draft wait
+          // for them (see processPhotoQueue).
+          const findCreatedTph = (tph: any, i: number) =>
+            api.bpbksService.findCreatedTph(createdTphs, tph.tphId, action.payload.data?.harvesterId, i)
+          return from(buildBPBKSPhotoUploads(tphForms, findCreatedTph)).pipe(
+            concatMap(photoUploads => {
               const result: any[] = [
                 actions.createBPBKS.success({loading: false, data}),
                 actions.clearFormBPBKSStatus(),
@@ -163,6 +125,7 @@ const createBPBKS: StreamType = (action$, state$, api) => {
                 actions.syncBPBKS(),
               ]
               if (syncingTempId) result.unshift(actions.deleteBPBKSTemp(action.payload.data) as any)
+              if (photoUploads.length > 0) result.unshift(actions.enqueueBPBKSPhotos(photoUploads))
               return result
             }),
           )
@@ -206,6 +169,100 @@ const createBPBKS: StreamType = (action$, state$, api) => {
           if (syncingTempId) inFlightSyncTempIds.delete(syncingTempId)
         }),
       )
+    }),
+  )
+}
+
+// bpbksTphIds whose photos are being uploaded right now. Kept outside the store: a persisted 'uploading' status
+// from a run the app was closed in must not block the item after a restart.
+const inFlightPhotoUploads = new Set<string>()
+
+// The server refused the photos (bad file, TPH deleted...): retrying on its own will not help.
+const isRejectedPhotoUpload = (status?: number) =>
+  Boolean(status && status >= 400 && status < 500 && ![401, 403, 408, 429].includes(status))
+
+const uploadQueuedPhotos = (item: IBPBKSPhotoUpload, api: any) =>
+  concat(
+    of(actions.updateBPBKSPhotoUpload({bpbksTphId: item.bpbksTphId, status: 'uploading'})),
+    defer(async () => {
+      const photos: IBPBKSPhotoUpload['photos'] = {}
+      for (const field of BPBKS_PHOTO_FIELDS) {
+        const photo = item.photos[field]
+        if (photo && (await photoFileExists(photo))) {
+          photos[field] = photo
+        } else if (photo) {
+          console.warn(`Queued photo ${field} for TPH ${item.bpbksTphId} no longer exists: ${photo.uri}`)
+        }
+      }
+      // Nothing left to send (files gone): drop the entry instead of failing forever.
+      if (Object.keys(photos).length > 0) {
+        await api.bpbksService.uploadPhotosWithRetry(item.bpbksTphId, photos)
+      }
+      await Promise.all(Object.values(item.photos).map(photo => deletePhotoFile(photo)))
+    }).pipe(
+      mergeMap(() => {
+        inFlightPhotoUploads.delete(item.bpbksTphId)
+        return [actions.removeBPBKSPhotoUpload({bpbksTphIds: [item.bpbksTphId]}), actions.processBPBKSPhotoQueue()]
+      }),
+      catchError((error: any) => {
+        inFlightPhotoUploads.delete(item.bpbksTphId)
+        const status = error?.response?.status
+        console.warn(`Photo upload failed for TPH ${item.bpbksTphId}:`, status, error?.message)
+        return of(
+          actions.updateBPBKSPhotoUpload({
+            bpbksTphId: item.bpbksTphId,
+            status: 'failed',
+            error: error?.response?.data?.message || error?.message,
+            rejected: isRejectedPhotoUpload(status),
+          }),
+          actions.processBPBKSPhotoQueue(),
+        )
+      }),
+      finalize(() => inFlightPhotoUploads.delete(item.bpbksTphId)),
+    ),
+  )
+
+/**
+ * Uploads queued BPBKS photos in the background, PHOTO_UPLOAD_CONCURRENCY TPHs at a time, oldest first. Runs when
+ * photos are queued, when an upload finishes, when the app starts or comes back online, and when the user taps
+ * the banner. Failed uploads wait for one of the last three so a dead connection does not spin.
+ */
+const processPhotoQueue: StreamType = (action$, state$, api) => {
+  return action$.pipe(
+    filter(
+      (action: any) =>
+        isActionOf([actions.enqueueBPBKSPhotos, actions.processBPBKSPhotoQueue])(action) ||
+        (action.type === 'persist/REHYDRATE' && action.key === 'bpbks') ||
+        action.type === '@@network-connectivity/CONNECTION_CHANGE',
+    ),
+    mergeMap((action: any) => {
+      if (!state$?.value?.network?.isConnected) {
+        return EMPTY
+      }
+      // New photos and a finished upload only take what has not failed yet; app start and back online retry all.
+      let retryFailed = !isActionOf(actions.enqueueBPBKSPhotos)(action)
+      let retryRejected = false
+      if (isActionOf(actions.processBPBKSPhotoQueue)(action)) {
+        retryFailed = Boolean(action.payload?.retryFailed)
+        retryRejected = Boolean(action.payload?.retryRejected)
+      }
+
+      const free = PHOTO_UPLOAD_CONCURRENCY - inFlightPhotoUploads.size
+      if (free <= 0) {
+        return EMPTY
+      }
+      const queue: IBPBKSPhotoUpload[] = state$?.value?.bpbks?.photoUploadQueue || []
+      const next = queue
+        .filter(
+          item =>
+            !inFlightPhotoUploads.has(item.bpbksTphId) &&
+            (retryRejected || !item.rejected) &&
+            (retryFailed || item.status !== 'failed'),
+        )
+        .slice(0, free)
+      // Claim them now: another trigger in the same tick must not pick the same TPH.
+      next.forEach(item => inFlightPhotoUploads.add(item.bpbksTphId))
+      return from(next).pipe(mergeMap(item => uploadQueuedPhotos(item, api)))
     }),
   )
 }
@@ -285,4 +342,13 @@ const clearBpbksDraft: StreamType = (action$, state$) => {
   )
 }
 
-export default [createBPBKS, editBPBKS, deleteBPBKS, syncBPBKS, getBPBKSAll, clearBpbksDraft, autoSyncOnOnline]
+export default [
+  createBPBKS,
+  editBPBKS,
+  deleteBPBKS,
+  syncBPBKS,
+  getBPBKSAll,
+  clearBpbksDraft,
+  autoSyncOnOnline,
+  processPhotoQueue,
+]
