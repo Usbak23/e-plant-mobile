@@ -3,7 +3,7 @@ import { Button, Header, SelectInput, Text, TextInput } from '@app/presentations
 import SyncIndicatorBadge from '@app/presentations/_shared-components/SyncIndicatorBadge'
 import SyncStatusModal from '@app/presentations/_shared-components/SyncStatusModal'
 import React, { useEffect, useState, useRef } from 'react'
-import { Alert, Image, SafeAreaView, ScrollView, TouchableOpacity, View } from 'react-native'
+import { Image, SafeAreaView, ScrollView, TouchableOpacity, View } from 'react-native'
 import AntDesign from 'react-native-vector-icons/AntDesign'
 import Icon from 'react-native-vector-icons/MaterialIcons'
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view'
@@ -24,6 +24,7 @@ import { checkIfDuplicateExists } from '@app/presentations/utils/check'
 import IOption from '@app/models/commons/IOption'
 import { useBPBKSLists } from '@app/domain/states/bpbks/hooks'
 import System from '@app/domain/services/System'
+import { buildBPBKSPhotoUploads } from '@app/domain/states/bpbks/photo-queue'
 import Routes from '@app/presentations/navigation/Routes'
 import NetInfo from '@react-native-community/netinfo'
 import RNFS from 'react-native-fs'
@@ -407,28 +408,15 @@ const BPBKSForm = () => {
       const res: any = await System.instance.bpbksService.createBPBKS(requestBodyCreate)
       const createdTphs = res?.data?.response?.tphs || []
       
-      // Upload photos untuk setiap TPH
-      let failedPhotoUploads = 0
-      let lastPhotoError = ''
-      for (let i = 0; i < tphForm.length; i++) {
-        const tph = tphForm[i] as any
-        const createdTph = System.instance.bpbksService.findCreatedTph(createdTphs, tph.tphId, selectedUser, i)
-        if (createdTph?.id && (tph.photoFruitFront || tph.photoFruitBack || tph.photoFruitSide || tph.photoKrani)) {
-          try {
-            await System.instance.bpbksService.uploadPhotosWithRetry(createdTph.id, {
-              photoFruitFront: tph.photoFruitFront,
-              photoFruitBack: tph.photoFruitBack,
-              photoFruitSide: tph.photoFruitSide,
-              photoKrani: tph.photoKrani,
-            })
-          } catch (photoError: any) {
-            failedPhotoUploads++
-            lastPhotoError = photoError?.message || ''
-            console.error('Failed to upload photo:', photoError?.response?.status, photoError?.message)
-          }
-        }
+      // The BPBKS is saved. Its photos go to the background upload queue so the user does not wait for them
+      // (with 10 TPHs on a field connection that took minutes); the BPBKS list shows their progress.
+      const photoUploads = await buildBPBKSPhotoUploads(tphForm as any[], (tph: any, i: number) =>
+        System.instance.bpbksService.findCreatedTph(createdTphs, tph.tphId, selectedUser, i),
+      )
+      if (photoUploads.length > 0) {
+        dispatch(actions.enqueueBPBKSPhotos(photoUploads))
       }
-      
+
       // Refresh list BPBKS setelah create berhasil
       dispatch(actions.getBPBKSAll.request({
         loading: false,
@@ -440,13 +428,7 @@ const BPBKSForm = () => {
         },
       }))
       
-      showSuccessToast('✅ Berhasil disimpan')
-      if (failedPhotoUploads > 0) {
-        Alert.alert(
-          'Foto belum terupload',
-          `BPBKS tersimpan, tapi foto untuk ${failedPhotoUploads} TPH gagal diupload. Periksa koneksi internet dan laporkan ke admin bila berulang.${lastPhotoError ? `\n\nDetail: ${lastPhotoError}` : ''}`,
-        )
-      }
+      showSuccessToast(photoUploads.length > 0 ? '✅ Berhasil disimpan, foto sedang dikirim' : '✅ Berhasil disimpan')
       navigation.goBack()
       return true
     } catch (e: any) {

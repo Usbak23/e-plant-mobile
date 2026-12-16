@@ -31,7 +31,8 @@ const Axios = axios.create()
 
 Axios.interceptors.request.use(async config => {
   const token = await getToken()
-  config.timeout = 1000 * 15
+  // 15s default; requests that need longer (e.g. photo uploads) pass their own timeout.
+  config.timeout = config.timeout || 1000 * 15
   config.headers = config.headers ?? {}
   config.headers['Authorization'] = token
 

@@ -6,6 +6,10 @@ import {AxiosResponse} from 'axios'
 import {IRESTApiResponse} from '../types'
 import {GET, POST} from '../utils/http'
 
+const PHOTO_UPLOAD_TIMEOUT_MS = 90 * 1000
+// TPHs whose photos upload at the same time. More splits a weak field connection until requests time out.
+export const PHOTO_UPLOAD_CONCURRENCY = 2
+
 export default class BKMService extends BaseService {
   private get d() {
     return this.config
@@ -90,7 +94,13 @@ export default class BKMService extends BaseService {
       const photo = photos[field]
       if (photo) formData.append(field, { uri: photo.uri, type: photo.type || 'image/jpeg', name: photo.fileName || `${field}.jpg` } as any)
     }
-    return POST(`${this.d.eplantDomain}/api/eplant-server/web/v0/bpbks/upload-photos`, formData, { 'Content-Type': 'multipart/form-data' })
+    // Up to 4 photos per request over field networks: the default 15s timeout cuts them off.
+    return POST(
+      `${this.d.eplantDomain}/api/eplant-server/web/v0/bpbks/upload-photos`,
+      formData,
+      { 'Content-Type': 'multipart/form-data' },
+      { timeout: PHOTO_UPLOAD_TIMEOUT_MS },
+    )
   }
 
   /**
