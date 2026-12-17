@@ -1,11 +1,11 @@
-E-Plantation Production v8.5.1
+E-Plantation Staging v8.5.2
 
-Build: #18
-Environment: Production
+Build: #40
+Environment: Staging
 
 Recent changes:
+- chore(firebase): register the staging app in google-services.json
+- build(android): give staging builds their own package so they install next to prod
+- [skip ci] bump version 8.5.1
 - Merge branch 'staging' into 'production'
 - [skip ci] bump version 8.5.0
-- fix(bpbks): drop queued photos on logout and when their BPBKS is deleted
-- fix(bpbks): retry every failed photo upload, not just the first two
-- feat(bpbks): show background photo upload progress and warn before logout
