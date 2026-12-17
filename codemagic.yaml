@@ -107,7 +107,7 @@ workflows:
       groups:
         - eplant-credentials
       vars:
-        PACKAGE_NAME: 'com.eplantation.mobile.app'
+        PACKAGE_NAME: 'com.eplantation.mobile.app.staging'
         ENV: 'staging'
       node: 20
       java: 17
