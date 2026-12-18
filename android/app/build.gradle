@@ -83,8 +83,13 @@ android {
 
     namespace "com.eplant"
     defaultConfig {
-        applicationId "com.eplantation.mobile.app"
+        // Staging (ENV=staging, set by Codemagic) gets its own package so it installs next to prod.
+        // It is set here, before the placeholders below read it, so the provider authorities differ too.
+        def appEnv = System.getenv("ENV") ?: ""
+        def isStaging = appEnv == "staging"
+        applicationId isStaging ? "com.eplantation.mobile.app.staging" : "com.eplantation.mobile.app"
         manifestPlaceholders = [
+            app_label: isStaging ? "eplant staging" : "@string/app_name",
             file_provider_authority: "${applicationId}.fileprovider",
             notifee_provider_authority: "${applicationId}.notifee-init-provider",
             androidx_startup_provider_authority: "${applicationId}.androidx-startup",
@@ -95,7 +100,6 @@ android {
         multiDexEnabled true
         versionCode 41
         versionName "8.5.1"
-        def appEnv = System.getenv("ENV") ?: ""
         def envPrefix = appEnv ? "-${appEnv}" : ""
         base.archivesName = "eplant${envPrefix}-v${versionName}(${versionCode})"
     }
