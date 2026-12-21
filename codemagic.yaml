@@ -58,20 +58,24 @@ workflows:
       
       - name: Generate release notes
         script: |
-          git fetch --all --tags
-          prev_tag=$(git for-each-ref --sort=-creatordate --format '%(objectname)' refs/tags | sed -n 2p)
           APP_VERSION=$(node -p "require('./package.json').version")
-          echo "E-Plantation Development v$APP_VERSION" > .bin/release-notes.txt
-          echo "" >> .bin/release-notes.txt
-          echo "Build: #$BUILD_NUMBER" >> .bin/release-notes.txt
-          echo "Environment: Development" >> .bin/release-notes.txt
-          echo "" >> .bin/release-notes.txt
-          echo "Recent changes:" >> .bin/release-notes.txt
-          if [ -n "$prev_tag" ]; then
-            git log --pretty=format:"- %s" "$prev_tag"..HEAD >> .bin/release-notes.txt
-          else
-            git log -5 --pretty=format:"- %s" >> .bin/release-notes.txt
-          fi
+          # Codemagic puts release_notes.txt (repo root) in the email. List the changes since this branch's
+          # previous build, i.e. its last "[skip ci] bump version" commit (first parent, so bumps merged in
+          # from another branch do not count). The repo has no tags.
+          LAST_BUMP=$(git log --first-parent --grep="\[skip ci\] bump version" -n 1 --format="%H")
+          RANGE=${LAST_BUMP:+$LAST_BUMP..HEAD}
+          {
+            echo "E-Plantation Development v$APP_VERSION"
+            echo ""
+            echo "Build: #$BUILD_NUMBER"
+            echo "Environment: Development"
+            echo ""
+            echo "Recent changes:"
+            git log $RANGE --no-merges --invert-grep --grep="\[skip ci\]" -n 30 --pretty=format:"- %s"
+            echo ""
+          } > release_notes.txt
+          mkdir -p .bin && cp release_notes.txt .bin/release-notes.txt
+          cat release_notes.txt
       
       - name: Push commit changes
         script: |
@@ -153,20 +157,24 @@ workflows:
       
       - name: Generate release notes
         script: |
-          git fetch --all --tags
-          prev_tag=$(git for-each-ref --sort=-creatordate --format '%(objectname)' refs/tags | sed -n 2p)
           APP_VERSION=$(node -p "require('./package.json').version")
-          echo "E-Plantation Staging v$APP_VERSION" > .bin/release-notes.txt
-          echo "" >> .bin/release-notes.txt
-          echo "Build: #$BUILD_NUMBER" >> .bin/release-notes.txt
-          echo "Environment: Staging" >> .bin/release-notes.txt
-          echo "" >> .bin/release-notes.txt
-          echo "Recent changes:" >> .bin/release-notes.txt
-          if [ -n "$prev_tag" ]; then
-            git log --pretty=format:"- %s" "$prev_tag"..HEAD >> .bin/release-notes.txt
-          else
-            git log -5 --pretty=format:"- %s" >> .bin/release-notes.txt
-          fi
+          # Codemagic puts release_notes.txt (repo root) in the email. List the changes since this branch's
+          # previous build, i.e. its last "[skip ci] bump version" commit (first parent, so bumps merged in
+          # from another branch do not count). The repo has no tags.
+          LAST_BUMP=$(git log --first-parent --grep="\[skip ci\] bump version" -n 1 --format="%H")
+          RANGE=${LAST_BUMP:+$LAST_BUMP..HEAD}
+          {
+            echo "E-Plantation Staging v$APP_VERSION"
+            echo ""
+            echo "Build: #$BUILD_NUMBER"
+            echo "Environment: Staging"
+            echo ""
+            echo "Recent changes:"
+            git log $RANGE --no-merges --invert-grep --grep="\[skip ci\]" -n 30 --pretty=format:"- %s"
+            echo ""
+          } > release_notes.txt
+          mkdir -p .bin && cp release_notes.txt .bin/release-notes.txt
+          cat release_notes.txt
       
       - name: Push commit changes
         script: |
@@ -255,20 +263,24 @@ workflows:
       
       - name: Generate release notes
         script: |
-          git fetch --all --tags
-          prev_tag=$(git for-each-ref --sort=-creatordate --format '%(objectname)' refs/tags | sed -n 2p)
           APP_VERSION=$(node -p "require('./package.json').version")
-          echo "E-Plantation Production v$APP_VERSION" > .bin/release-notes.txt
-          echo "" >> .bin/release-notes.txt
-          echo "Build: #$BUILD_NUMBER" >> .bin/release-notes.txt
-          echo "Environment: Production" >> .bin/release-notes.txt
-          echo "" >> .bin/release-notes.txt
-          echo "Recent changes:" >> .bin/release-notes.txt
-          if [ -n "$prev_tag" ]; then
-            git log --pretty=format:"- %s" "$prev_tag"..HEAD >> .bin/release-notes.txt
-          else
-            git log -5 --pretty=format:"- %s" >> .bin/release-notes.txt
-          fi
+          # Codemagic puts release_notes.txt (repo root) in the email. List the changes since this branch's
+          # previous build, i.e. its last "[skip ci] bump version" commit (first parent, so bumps merged in
+          # from another branch do not count). The repo has no tags.
+          LAST_BUMP=$(git log --first-parent --grep="\[skip ci\] bump version" -n 1 --format="%H")
+          RANGE=${LAST_BUMP:+$LAST_BUMP..HEAD}
+          {
+            echo "E-Plantation Production v$APP_VERSION"
+            echo ""
+            echo "Build: #$BUILD_NUMBER"
+            echo "Environment: Production"
+            echo ""
+            echo "Recent changes:"
+            git log $RANGE --no-merges --invert-grep --grep="\[skip ci\]" -n 30 --pretty=format:"- %s"
+            echo ""
+          } > release_notes.txt
+          mkdir -p .bin && cp release_notes.txt .bin/release-notes.txt
+          cat release_notes.txt
       
       - name: Push commit changes
         script: |
