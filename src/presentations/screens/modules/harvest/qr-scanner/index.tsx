@@ -111,6 +111,17 @@ const QRScannerScreen = () => {
 
       // ONLINE: Hit API untuk validasi
       if (isOnline) {
+        // Same rule as offline: only the versioned card QR ("kode:versi") is valid.
+        // The server still accepts a plain code because web admins type it by hand.
+        const colonIdx = (qrCode || '').lastIndexOf(':')
+        if (colonIdx === -1 || isNaN(parseInt((qrCode || '').substring(colonIdx + 1), 10))) {
+          const message = 'QR Code tidak valid atau versi lama. Gunakan QR Code terbaru.'
+          showErrorToast(message)
+          setScanError(message)
+          setTimeout(() => setScanning(true), 2000)
+          return
+        }
+
         System.instance.bpbksService.scanQRCode(qrCode).then((res: any) => {
           const data = res?.data?.response
           if (data && route.params?.onScanSuccess) {
@@ -120,7 +131,9 @@ const QRScannerScreen = () => {
           }
         }).catch((err: any) => {
           console.error('❌ QR Code validation failed:', err)
-          showErrorToast(err?.response?.data?.message?.id || 'QR Code tidak valid')
+          const message = err?.response?.data?.message?.id || 'QR Code tidak valid'
+          showErrorToast(message)
+          setScanError(message)
           setTimeout(() => setScanning(true), 2000)
         })
       } 
