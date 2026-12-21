@@ -98,8 +98,8 @@ android {
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         multiDexEnabled true
-        versionCode 42
-        versionName "8.5.2"
+        versionCode 43
+        versionName "8.5.3"
         def envPrefix = appEnv ? "-${appEnv}" : ""
         // e.g. eplant-staging-v8.5.1-41-release.apk; plain characters only, so Codemagic collects it as an artifact
         base.archivesName = "eplant${envPrefix}-v${versionName}-${versionCode}"
