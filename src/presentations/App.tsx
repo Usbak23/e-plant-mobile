@@ -12,12 +12,14 @@ import ResetPassword from '@screens/shared-screens/auth/reset-password'
 import MapsPreview from './screens/preview-maps'
 import {authNavigationRef} from '@navigation/services/auth'
 import { useNotifications } from './hooks/useNotifications'
+import {useTPHAutoSync} from './hooks/useTPHAutoSync'
 import {appNavigationRef} from './navigation/services/app'
 import SyncProgressNotification from './_shared-components/SyncProgressNotification'
 
 const MainStack = () => {
   const Stack = createStackNavigator()
   useNotifications()
+  useTPHAutoSync()
   
   return (
     <>
