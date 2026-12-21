@@ -9,6 +9,12 @@ import { showErrorToast } from '@app/presentations/_shared-components/Toast'
 import { useSelector } from 'react-redux'
 import { RootStateType } from '@app/domain/states/store'
 import { useNetInfo } from '@react-native-community/netinfo'
+import { formatTPHSyncedAt, useTPHSyncedAt } from '@app/domain/states/tph/hooks'
+
+const SYNC_HINT = 'Saat ada sinyal, buka Profil → Perbarui Data.'
+
+/** An offline scan error caused by the TPH data on the phone, which a sync can fix. */
+const cacheError = (message: string) => Object.assign(new Error(message), { fromCache: true })
 
 const QRScannerScreen = () => {
   const navigation: any = useNavigation()
@@ -25,6 +31,10 @@ const QRScannerScreen = () => {
   const tphAll = useSelector((state: RootStateType) => state.tph?.tphAll?.data || [])
   const blockAll = useSelector((state: RootStateType) => state.block?.blockAll?.data || [])
   const tphCacheEmpty = !tphAll || tphAll.length === 0
+  const tphSyncedLabel = formatTPHSyncedAt(useTPHSyncedAt()) ?? 'belum pernah'
+  // Full error with the sync hint; the toast shows one line only
+  const [scanError, setScanError] = useState<string | null>(null)
+  const withSyncHint = (message: string) => `${message}\nData TPH di HP diperbarui: ${tphSyncedLabel}. ${SYNC_HINT}`
   const blockCacheEmpty = !blockAll || blockAll.length === 0
 
   useEffect(() => {
@@ -60,16 +70,16 @@ const QRScannerScreen = () => {
         const cacheStatus = tphAll.length === 0 
           ? 'Cache TPH kosong. Login sekali saat online untuk sync data.' 
           : `TPH "${tphCode}" tidak ditemukan (${tphAll.length} TPH di cache).`
-        throw new Error(cacheStatus)
+        throw cacheError(cacheStatus)
       }
 
       // Validasi versi print — wajib ada di cache dan harus cocok/lebih baru
       const activeVersion = tph.printVersion ?? tph.print_version ?? null
       if (activeVersion === null) {
-        throw new Error(`Data TPH "${tphCode}" belum memiliki versi. Lakukan sync ulang saat online.`)
+        throw cacheError(`Data TPH "${tphCode}" belum memiliki versi.`)
       }
       if (scannedVersion < activeVersion) {
-        throw new Error(`QR Code tidak aktif (versi ${scannedVersion}, versi aktif ${activeVersion}). Gunakan QR Code terbaru.`)
+        throw cacheError(`QR Code tidak aktif (versi ${scannedVersion}, versi aktif ${activeVersion}). Gunakan QR Code terbaru.`)
       }
 
       const block = blockAll.find((b: any) => b.id === tph.block?.id)
@@ -83,7 +93,7 @@ const QRScannerScreen = () => {
         block: block || tph.block,
       }
     } catch (error: any) {
-      throw new Error(error.message || 'QR Code tidak valid')
+      throw Object.assign(new Error(error.message || 'QR Code tidak valid'), { fromCache: error?.fromCache === true })
     }
   }
 
@@ -92,6 +102,7 @@ const QRScannerScreen = () => {
     onCodeScanned: async (codes) => {
       if (!scanning || codes.length === 0) return
       setScanning(false)
+      setScanError(null)
       
       const qrCode = codes[0].value
       console.log('📷 QR Code scanned:', qrCode)
@@ -118,7 +129,8 @@ const QRScannerScreen = () => {
         // Check cache availability
         if (tphCacheEmpty) {
           console.error('❌ Data TPH kosong, tidak bisa scan offline')
-          showErrorToast('Mode offline: Data TPH belum tersedia. Login sekali saat online untuk sync data.')
+          showErrorToast('Mode offline: Data TPH belum tersedia.')
+          setScanError(withSyncHint('Mode offline: Data TPH belum tersedia di HP.'))
           setTimeout(() => setScanning(true), 2000)
           return
         }
@@ -134,6 +146,7 @@ const QRScannerScreen = () => {
         } catch (error: any) {
           console.error('❌ QR Code parsing failed (offline):', error.message)
           showErrorToast(error.message)
+          setScanError(error?.fromCache ? withSyncHint(error.message) : error.message)
           setTimeout(() => setScanning(true), 2000)
         }
       }
@@ -182,7 +195,7 @@ const QRScannerScreen = () => {
         {!isOnline && !tphCacheEmpty && (
           <View style={styles.infoBanner}>
             <Icon name="info" size={16} color="#004085" />
-            <Text style={styles.infoText}>Mode offline: {tphAll.length} TPH tersedia</Text>
+            <Text style={styles.infoText}>Mode offline: {tphAll.length} TPH tersedia · diperbarui {tphSyncedLabel}</Text>
           </View>
         )}
 
@@ -191,6 +204,13 @@ const QRScannerScreen = () => {
         </TouchableOpacity>
         <View style={styles.scanArea} />
         <Text style={styles.instruction}>Arahkan kamera ke QR Code TPH</Text>
+
+        {scanError && (
+          <View style={styles.errorBanner}>
+            <Icon name="error-outline" size={18} color="#721c24" />
+            <Text style={styles.errorText}>{scanError}</Text>
+          </View>
+        )}
       </View>
     </View>
   )
@@ -230,6 +250,25 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '600',
     marginLeft: 6,
+  },
+  errorBanner: {
+    position: 'absolute',
+    bottom: 60,
+    left: 20,
+    right: 20,
+    backgroundColor: 'rgba(248, 215, 218, 0.95)',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderRadius: 8,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    zIndex: 9,
+  },
+  errorText: {
+    flex: 1,
+    color: '#721c24',
+    fontSize: 13,
+    marginLeft: 8,
   },
   warningBanner: {
     position: 'absolute',
