@@ -82,10 +82,11 @@ const getTPHAll: StreamType = (action$, state$, api) => {
       from(api.tphService.getTPHAll(action.payload.data)).pipe(
         concatMap(({ data }: any) => {
           writeToDb(data?.response)
+          const synced = [actions.getTPHAll.success({ loading: false, data: data.response }), actions.setTPHAllSyncedAt(Date.now())]
           if (action?.payload?.next) {
-            return [actions.getTPHAll.success({ loading: false, data: data.response }), action?.payload?.next]
+            return [...synced, action?.payload?.next]
           }
-          return [actions.getTPHAll.success({ loading: false, data: data.response })]
+          return synced
         }),
         catchError(error => {
           if (action?.payload?.next) {

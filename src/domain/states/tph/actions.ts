@@ -42,5 +42,8 @@ export const getTPHAll = createAsyncAction(c.GET_TPH_ALL_REQUEST, c.GET_TPH_ALL_
   IEffectPayload<null, false, IError>
 >()
 
+/** Time (ms) the full TPH list was last fetched from the server. Not set when the cache is restored from the local DB. */
+export const setTPHAllSyncedAt = createAction(c.SET_TPH_ALL_SYNCED_AT)<number>()
+
 export const clearFormTPHStatus = createAction(c.CREATE_OR_EDIT_TPH_CLEAR, clearAction)()
 export const clearDeleteTPHStatus = createAction(c.DELETE_TPH_CLEAR, clearAction)()
