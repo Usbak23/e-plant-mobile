@@ -20,6 +20,7 @@ import * as notifications from '@utils/notifications/eksportNotification'
 import * as c from '@utils/notifications/constantsNotificationt'
 import {useNetInfo} from '@react-native-community/netinfo'
 import {useUnsentDrafts} from '@app/presentations/hooks/useUnsentDrafts'
+import {formatTPHSyncedAt, useTPHSyncedAt} from '@app/domain/states/tph/hooks'
 
 const ProfilePage = () => {
   const isFocused = useIsFocused()
@@ -34,6 +35,7 @@ const ProfilePage = () => {
   const syncStatus = useSelector((state: RootStateType) => state.user?.syncMasterDataStatus)
   const isSyncing = syncStatus?.loading === true
   const isOnline = netInfo.isConnected && netInfo.isInternetReachable !== false
+  const tphSyncedAt = useTPHSyncedAt()
 
   const logout = () => {
     dispatch(actions.clearRkhTakeCareDraft.request({loading: true, data: []}))
@@ -286,6 +288,11 @@ const ProfilePage = () => {
                 </Text>
               </View>
             )}
+            <View style={{marginTop: -4, marginBottom: 8, marginLeft: 16}}>
+              <Text size={11} color={theme.colors.label}>
+                Data TPH diperbarui: {formatTPHSyncedAt(tphSyncedAt) ?? 'belum pernah'}
+              </Text>
+            </View>
           </View>
 
           <MoreButton

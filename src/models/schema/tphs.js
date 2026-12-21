@@ -6,4 +6,5 @@ export default class TPH extends Model {
     @field('name') name;
     @json('block') block;
     @field('print_version') printVersion;
+    @field('code') code;
 }

@@ -9,6 +9,7 @@ export interface IRSTPH {
   formTPHStatus?: IEffectPayload
   deleteTPHStatus?: IEffectPayload
   tphAll?: IEffectPayload<ITPHRowAll[]>
+  tphAllSyncedAt?: number
   tphList?: IEffectPayload<IPagingDocs<ITPHRow>>
   tphDetail?: IEffectPayload<ITPHDetail>
 }
@@ -84,6 +85,10 @@ const tphReducer = createReducer<IRSTPH, ActionsType>(DEFAULT_STATE)
       }
     },
   )
+  .handleAction([actions.setTPHAllSyncedAt], (state, action) => ({
+    ...state,
+    tphAllSyncedAt: action.payload,
+  }))
   .handleAction([actions.getTPHAll.success], (state, action) => {
     const payload = (action as IEffectAction).payload
     return {
