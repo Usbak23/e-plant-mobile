@@ -118,6 +118,7 @@ const writeToDb = async (tphs: any[]) => {
                 name: mTph.name,
                 block: JSON.stringify(mTph.block),
                 print_version: mTph.printVersion ?? null,
+                code: mTph.code ?? null,
               },
               tphCollections.schema
             )

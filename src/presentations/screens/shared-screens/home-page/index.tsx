@@ -170,11 +170,15 @@ const HomePage = () => {
           if (r.length > 0) {
             const pruned: ITPHRowAll[] = []
             r.forEach((tph, index) => {
+              const raw = tph._raw as any
+              // code and printVersion are what the offline QR scanner checks
               pruned.push({
-                id: tph._raw.id,
-                name: tph._raw.name || '',
-                block: JSON.parse(tph._raw.block)
-              })
+                id: raw.id,
+                name: raw.name || '',
+                code: raw.code ?? null,
+                printVersion: raw.print_version ?? null,
+                block: JSON.parse(raw.block)
+              } as ITPHRowAll)
             })
             dispatch(actions.getTPHAll.success({ loading: false, data: pruned }))
           }
