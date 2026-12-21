@@ -61,13 +61,12 @@ const BlockDetail: React.FC<IBlockDetailProps> = props => {
     }
   }
 
+  // Fetch every TPH, not just this block: getTPHAll replaces the offline TPH cache used by the QR scanner.
+  // This screen filters by block itself (useTphByBlocksFull).
   const getAllTPH = () =>
     dispatch(
       actions.getTPHAll.request({
         loading: true,
-        data: {
-          block: item.id,
-        },
       }),
     )
 
