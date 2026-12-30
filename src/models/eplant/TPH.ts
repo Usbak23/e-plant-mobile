@@ -4,6 +4,7 @@ import {GeoJSON} from 'geojson'
 export interface ITPHRowAll {
   id: string
   name: string
+  code?: string | null
   geoJson: any
   fileGeoJson: string
   printVersion: number | null

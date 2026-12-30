@@ -1,11 +1,14 @@
-E-Plantation Production v8.5.1
+E-Plantation Staging v8.5.3
 
-Build: #18
-Environment: Production
+Build: #42
+Environment: Staging
 
 Recent changes:
-- Merge branch 'staging' into 'production'
-- [skip ci] bump version 8.5.0
-- fix(bpbks): drop queued photos on logout and when their BPBKS is deleted
-- fix(bpbks): retry every failed photo upload, not just the first two
-- feat(bpbks): show background photo upload progress and warn before logout
+- feat(qr-scanner): reject a QR without a card version when scanning online
+- feat(tph): refresh the offline TPH cache when the phone is back online
+- feat(qr-scanner): explain how to refresh the TPH data when an offline scan fails
+- feat(tph): show when the TPH data on the phone was last updated
+- fix(tph): keep the TPH code and card version in the local DB cache
+- fix(tph): keep the whole offline TPH cache when a block detail is opened
+- ci(codemagic): remove a mistyped staging email recipient
+- ci(codemagic): collect the APK/AAB again so success emails are sent

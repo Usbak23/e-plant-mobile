@@ -50,29 +50,33 @@ workflows:
       
       - name: Build Android APK
         script: |
-          APP_VERSION=$(node -p "require('./package.json').version")
-          VERSION_CODE=$(grep "versionCode" android/app/build.gradle | awk '{print $2}')
+          # build.gradle names the APK eplant-<env>-v<version>-<versionCode>-release.apk
           cd android
           ./gradlew clean
           ./gradlew assembleRelease
-          find app/build/outputs/apk/release -name "*.apk" -exec mv {} "app/build/outputs/apk/release/eplant-${ENV}-v${APP_VERSION}(${VERSION_CODE}).apk" \;
+          ls -la app/build/outputs/apk/release
       
       - name: Generate release notes
         script: |
-          git fetch --all --tags
-          prev_tag=$(git for-each-ref --sort=-creatordate --format '%(objectname)' refs/tags | sed -n 2p)
           APP_VERSION=$(node -p "require('./package.json').version")
-          echo "E-Plantation Development v$APP_VERSION" > .bin/release-notes.txt
-          echo "" >> .bin/release-notes.txt
-          echo "Build: #$BUILD_NUMBER" >> .bin/release-notes.txt
-          echo "Environment: Development" >> .bin/release-notes.txt
-          echo "" >> .bin/release-notes.txt
-          echo "Recent changes:" >> .bin/release-notes.txt
-          if [ -n "$prev_tag" ]; then
-            git log --pretty=format:"- %s" "$prev_tag"..HEAD >> .bin/release-notes.txt
-          else
-            git log -5 --pretty=format:"- %s" >> .bin/release-notes.txt
-          fi
+          # Codemagic puts release_notes.txt (repo root) in the email. List the changes since this branch's
+          # previous build, i.e. its last "[skip ci] bump version" commit (first parent, so bumps merged in
+          # from another branch do not count). The repo has no tags.
+          # Match the subject only: --grep also searches commit bodies, which may quote "[skip ci]".
+          LAST_BUMP=$(git log --first-parent -n 500 --format="%H %s" | grep -m1 -E '^[0-9a-f]+ \[skip ci\] bump version' | cut -d' ' -f1 || true)
+          RANGE=${LAST_BUMP:+$LAST_BUMP..HEAD}
+          {
+            echo "E-Plantation Development v$APP_VERSION"
+            echo ""
+            echo "Build: #$BUILD_NUMBER"
+            echo "Environment: Development"
+            echo ""
+            echo "Recent changes:"
+            git log $RANGE --no-merges --format="%s" | grep -v '^\[skip ci\]' | head -n 30 | sed 's/^/- /' || true
+            echo ""
+          } > release_notes.txt
+          mkdir -p .bin && cp release_notes.txt .bin/release-notes.txt
+          cat release_notes.txt
       
       - name: Push commit changes
         script: |
@@ -146,29 +150,33 @@ workflows:
       
       - name: Build Android APK
         script: |
-          APP_VERSION=$(node -p "require('./package.json').version")
-          VERSION_CODE=$(grep "versionCode" android/app/build.gradle | awk '{print $2}')
+          # build.gradle names the APK eplant-<env>-v<version>-<versionCode>-release.apk
           cd android
           ./gradlew clean
           ./gradlew assembleRelease
-          find app/build/outputs/apk/release -name "*.apk" -exec mv {} "app/build/outputs/apk/release/eplant-${ENV}-v${APP_VERSION}(${VERSION_CODE}).apk" \;
+          ls -la app/build/outputs/apk/release
       
       - name: Generate release notes
         script: |
-          git fetch --all --tags
-          prev_tag=$(git for-each-ref --sort=-creatordate --format '%(objectname)' refs/tags | sed -n 2p)
           APP_VERSION=$(node -p "require('./package.json').version")
-          echo "E-Plantation Staging v$APP_VERSION" > .bin/release-notes.txt
-          echo "" >> .bin/release-notes.txt
-          echo "Build: #$BUILD_NUMBER" >> .bin/release-notes.txt
-          echo "Environment: Staging" >> .bin/release-notes.txt
-          echo "" >> .bin/release-notes.txt
-          echo "Recent changes:" >> .bin/release-notes.txt
-          if [ -n "$prev_tag" ]; then
-            git log --pretty=format:"- %s" "$prev_tag"..HEAD >> .bin/release-notes.txt
-          else
-            git log -5 --pretty=format:"- %s" >> .bin/release-notes.txt
-          fi
+          # Codemagic puts release_notes.txt (repo root) in the email. List the changes since this branch's
+          # previous build, i.e. its last "[skip ci] bump version" commit (first parent, so bumps merged in
+          # from another branch do not count). The repo has no tags.
+          # Match the subject only: --grep also searches commit bodies, which may quote "[skip ci]".
+          LAST_BUMP=$(git log --first-parent -n 500 --format="%H %s" | grep -m1 -E '^[0-9a-f]+ \[skip ci\] bump version' | cut -d' ' -f1 || true)
+          RANGE=${LAST_BUMP:+$LAST_BUMP..HEAD}
+          {
+            echo "E-Plantation Staging v$APP_VERSION"
+            echo ""
+            echo "Build: #$BUILD_NUMBER"
+            echo "Environment: Staging"
+            echo ""
+            echo "Recent changes:"
+            git log $RANGE --no-merges --format="%s" | grep -v '^\[skip ci\]' | head -n 30 | sed 's/^/- /' || true
+            echo ""
+          } > release_notes.txt
+          mkdir -p .bin && cp release_notes.txt .bin/release-notes.txt
+          cat release_notes.txt
       
       - name: Push commit changes
         script: |
@@ -188,7 +196,6 @@ workflows:
         recipients:
           - developer@sahabatagro.co.id
           - freddy.pm@sahabatagro.co.id
-          - sys.analys@sahabatatagro.co.id
           - cameliazen.qa@gmail.com
         notify:
           success: true
@@ -249,31 +256,34 @@ workflows:
       
       - name: Build Android APK & Bundle
         script: |
-          APP_VERSION=$(node -p "require('./package.json').version")
-          VERSION_CODE=$(grep "versionCode" android/app/build.gradle | awk '{print $2}')
+          # build.gradle names the APK/AAB eplant-<env>-v<version>-<versionCode>-release.apk/.aab
           cd android
           ./gradlew clean
           ./gradlew assembleRelease
           ./gradlew bundleRelease
-          find app/build/outputs/apk/release -name "*.apk" -exec mv {} "app/build/outputs/apk/release/eplant-${ENV}-v${APP_VERSION}(${VERSION_CODE}).apk" \;
-          find app/build/outputs/bundle/release -name "*.aab" -exec mv {} "app/build/outputs/bundle/release/eplant-${ENV}-v${APP_VERSION}(${VERSION_CODE}).aab" \;
+          ls -la app/build/outputs/apk/release app/build/outputs/bundle/release
       
       - name: Generate release notes
         script: |
-          git fetch --all --tags
-          prev_tag=$(git for-each-ref --sort=-creatordate --format '%(objectname)' refs/tags | sed -n 2p)
           APP_VERSION=$(node -p "require('./package.json').version")
-          echo "E-Plantation Production v$APP_VERSION" > .bin/release-notes.txt
-          echo "" >> .bin/release-notes.txt
-          echo "Build: #$BUILD_NUMBER" >> .bin/release-notes.txt
-          echo "Environment: Production" >> .bin/release-notes.txt
-          echo "" >> .bin/release-notes.txt
-          echo "Recent changes:" >> .bin/release-notes.txt
-          if [ -n "$prev_tag" ]; then
-            git log --pretty=format:"- %s" "$prev_tag"..HEAD >> .bin/release-notes.txt
-          else
-            git log -5 --pretty=format:"- %s" >> .bin/release-notes.txt
-          fi
+          # Codemagic puts release_notes.txt (repo root) in the email. List the changes since this branch's
+          # previous build, i.e. its last "[skip ci] bump version" commit (first parent, so bumps merged in
+          # from another branch do not count). The repo has no tags.
+          # Match the subject only: --grep also searches commit bodies, which may quote "[skip ci]".
+          LAST_BUMP=$(git log --first-parent -n 500 --format="%H %s" | grep -m1 -E '^[0-9a-f]+ \[skip ci\] bump version' | cut -d' ' -f1 || true)
+          RANGE=${LAST_BUMP:+$LAST_BUMP..HEAD}
+          {
+            echo "E-Plantation Production v$APP_VERSION"
+            echo ""
+            echo "Build: #$BUILD_NUMBER"
+            echo "Environment: Production"
+            echo ""
+            echo "Recent changes:"
+            git log $RANGE --no-merges --format="%s" | grep -v '^\[skip ci\]' | head -n 30 | sed 's/^/- /' || true
+            echo ""
+          } > release_notes.txt
+          mkdir -p .bin && cp release_notes.txt .bin/release-notes.txt
+          cat release_notes.txt
       
       - name: Push commit changes
         script: |
